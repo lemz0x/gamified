@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   HOST_TILE,
@@ -12,7 +12,8 @@ import {
 } from "../coords";
 import type { CardId } from "../cards";
 import { R5PlayedCard, R5SamSilenced, R5SourceAura, placeCard, placeHostCard } from "../components/R5CardFx";
-import { CROWN_STYLES, MvpCrown, type CrownStyle } from "../components/MvpCrown";
+import { CROWN_STYLES, MVP_LEAVE_MS, MvpCrown, type CrownStyle } from "../components/MvpCrown";
+import { MvpPanel } from "../components/MvpPanel";
 import { ChatScreenCard, FEATURED_CHAT_MAX_W } from "./OverlayRoute";
 
 /**
@@ -85,6 +86,23 @@ export function PreviewRoute() {
   const samOld = q.get("samtile") === "old";
   const samTile = samOld ? HOST_TILE : HOST_TILE_R5;
 
+  // Crown on/off, driven by the real producer MVP panel below the stage (clear plays the exit, then hides).
+  const [crownCleared, setCrownCleared] = useState(false);
+  const [crownLeaving, setCrownLeaving] = useState(false);
+  const leaveTimer = useRef<number | null>(null);
+  const crownSet = (s: SeatId | null) => {
+    if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+    if (s === null) {
+      setCrownLeaving(true);
+      leaveTimer.current = window.setTimeout(() => { setCrownCleared(true); setCrownLeaving(false); }, MVP_LEAVE_MS);
+      return;
+    }
+    set({ seat: s });
+    setCrownCleared(false);
+    setCrownLeaving(false);
+    replay();
+  };
+
   // Replay: remounting the overlay layer restarts every animation.
   const [nonce, setNonce] = useState(0);
   const replay = () => setNonce((n) => n + 1);
@@ -102,8 +120,8 @@ export function PreviewRoute() {
   const scale = Math.min(1, win.w / 1920, Math.max(0.2, (win.h - barH) / 1080));
 
   const clickSeat = (s: SeatId) => {
-    if (view === "crown") set({ seat: s });
-    else if (view === "cards") {
+    if (view === "crown") { crownSet(s); return; }
+    if (view === "cards") {
       const next = playSeats.includes(s) ? playSeats.filter((x) => x !== s) : [...playSeats, s];
       set({ seats: next.join(",") });
     }
@@ -160,10 +178,10 @@ export function PreviewRoute() {
                     <Btn key={c} on={crown === c} onClick={() => { set({ crown: c }); replay(); }}>{CROWN_LABEL[c]}</Btn>
                   ))}
                 </Group>
-                <Group label="MVP (or click a camera)">
-                  {seats.map((s) => (
-                    <Btn key={s} on={crownSeat === s} onClick={() => clickSeat(s)}>{nameOf(s)}</Btn>
-                  ))}
+                <Group label="Crown a guest">
+                  <span style={{ fontSize: 13, color: "#8a8aa3", whiteSpace: "nowrap" }}>
+                    Use the producer panel under the picture, or click a camera
+                  </span>
                 </Group>
               </>
             )}
@@ -217,7 +235,9 @@ export function PreviewRoute() {
           <div key={`o${nonce}`}>
             {view === "cards" &&
               playSeats.map((s) => <R5PlayedCard key={s} card={card} at={placeCard(fix ? tiles[s] : TILES_R5[s])} holdMs={600_000} />)}
-            {view === "crown" && <MvpCrown tile={tiles[crownSeat]} style={crown} />}
+            {view === "crown" && !crownCleared && (
+              <MvpCrown key={crownSeat} tile={tiles[crownSeat]} style={crown} layout={layout} leaving={crownLeaving} />
+            )}
             {view === "chat" && (
               <div style={{ position: "absolute", inset: 0, zIndex: 54 }}>
                 <ChatScreenCard sprite={{ id: "p", author: "ChatterName", message: CHAT_TEXT[msg], layout, expiresAt: Infinity }} maxWidth={chatW} />
@@ -242,6 +262,20 @@ export function PreviewRoute() {
             ))}
         </div>
       </div>
+
+      {showUi && view === "crown" && (
+        <div style={{ maxWidth: 640, margin: "14px auto 24px", padding: "12px 16px", background: "#0e0e16", border: "1px solid #1f1f30", borderRadius: 8 }}>
+          <div style={{ fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: "#ffd700", marginBottom: 8 }}>
+            Producer panel · MVP (the real panel section)
+          </div>
+          <MvpPanel
+            seats={seats}
+            roster={Object.fromEntries(seats.map((s) => [s, nameOf(s)]))}
+            mvpSeat={crownCleared || crownLeaving ? null : crownSeat}
+            onCrown={crownSet}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -21,6 +21,7 @@ import {
   type Tile,
   type TileMap,
 } from "../coords";
+import { MvpPanel } from "../components/MvpPanel";
 import { BuzzPanel, useBuzzState } from "../components/BuzzPanel";
 import {
   buildOverlayDataOnlyUrl,
@@ -283,7 +284,6 @@ const NEON = {
   green: "#22ff8a",
   red: "#ff2e6b",
   amber: "#ffb000",
-  gold: "#ffd700",
 } as const;
 
 // ── component ───────────────────────────────────────────────────────────
@@ -909,36 +909,7 @@ function ProducerPanel() {
       </Section>
 
       <Section title="MVP">
-        <div style={styles.rosterGrid}>
-          {seats.map((seat) => {
-            const on = mvpSeat === seat;
-            return (
-              <button
-                key={seat}
-                type="button"
-                onClick={(e) => { setMvp(on ? null : seat); e.currentTarget.blur(); }}
-                style={{ ...styles.muteSeatBtn, ...(on ? styles.mvpSeatActive : {}) }}
-              >
-                <span style={styles.muteSeatName}>{roster[seat] || seat}</span>
-                <span style={{ ...styles.muteSeatStatus, ...(on ? { color: NEON.gold } : {}) }}>
-                  {on ? "MVP" : "Crown"}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <div style={styles.row}>
-          <button
-            type="button"
-            onClick={(e) => { setMvp(null); e.currentTarget.blur(); }}
-            style={styles.secondaryButton}
-          >
-            Clear MVP
-          </button>
-          <span style={styles.hint}>
-            Puts a crown on that guest's camera until you clear it. One MVP at a time.
-          </span>
-        </div>
+        <MvpPanel seats={seats} roster={roster} mvpSeat={mvpSeat} onCrown={setMvp} />
       </Section>
 
       <Section title="Host tracker">
@@ -1384,11 +1355,6 @@ const styles: Record<string, CSSProperties> = {
   },
   // Self-muted (guest clicked their own VDO.Ninja mic): amber, distinct
   // from the red host-mute so the producer can tell who silenced whom.
-  // MVP: gold = highlight (design system).
-  mvpSeatActive: {
-    borderColor: NEON.gold,
-    background: "rgba(255, 215, 0, 0.12)",
-  },
   muteSeatSelf: {
     borderColor: NEON.amber,
     background: `rgba(255, 176, 0, 0.08)`,

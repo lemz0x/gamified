@@ -1,5 +1,5 @@
 import React, { type CSSProperties } from "react";
-import type { Tile } from "../coords";
+import type { GuestLayout, Tile } from "../coords";
 import { layoutPixelText } from "../lib/pixelFont";
 
 /**
@@ -25,6 +25,10 @@ const GOLD_SHADE = "#c99a00";
 const OUTLINE = "#3a2600";
 /** CSS pixels per crown cell on a 300 px camera. */
 const PIXEL_PX = 4.6;
+/** Six guests: how much lower the pixel crowns sit than on four (px at a 300 px camera). */
+const SIX_DROP = 16;
+/** Length of the exit when the producer clears the crown (the overlay waits this long before removing it). */
+export const MVP_LEAVE_MS = 420;
 
 // ── pixel crown, built on a grid so it stays crisp ───────────────────────
 const CW = 17, CH = 12;
@@ -160,7 +164,21 @@ function crownArt(style: CrownStyle, k: number): { el: React.ReactNode; w: numbe
  * looks set on the corner. The pixel crowns perch on the frame and stick up above it (over the corner of the
  * name plate above, where there is one; names are centred, so no name is covered). `entered` false skips the landing animation (late joiners, refreshes).
  */
-export const MvpCrown = React.memo(function MvpCrown({ tile, style, entered = true }: { tile: Tile; style: CrownStyle; entered?: boolean }) {
+export const MvpCrown = React.memo(function MvpCrown({
+  tile,
+  style,
+  layout = "4",
+  entered = true,
+  leaving = false,
+}: {
+  tile: Tile;
+  style: CrownStyle;
+  /** Six guests: smaller cameras, the crown sits a little lower on each (Lemz, 2026-12-03). */
+  layout?: GuestLayout;
+  entered?: boolean;
+  /** Cleared from the producer panel: lift off and fade, then the overlay removes it. */
+  leaving?: boolean;
+}) {
   const k = tile.w / 300;
   const left = tile.x + tile.w / 2 < 960;
   const { el, w, h } = crownArt(style, k);
@@ -174,9 +192,15 @@ export const MvpCrown = React.memo(function MvpCrown({ tile, style, entered = tr
     const crownH = (CH + 2) * PIXEL_PX * k;
     cx = left ? tile.x + tile.w - w * 0.16 : tile.x + w * 0.16;
     cy = tile.y - 6 - crownH + 3 * PIXEL_PX * k + h / 2;
-    // A camera near the top of the canvas (six-guest top row, y 26) has no room above: keep the whole crown
-    // on screen and let it sit lower over the picture instead.
-    cy = Math.max(cy, 10 + h / 2);
+    if (layout === "6") {
+      // Six guests (Lemz, 2026-12-03): a little lower on every camera. The top row (y 26) has no room above,
+      // so there it sits lower still, its top just above the picture's top edge.
+      cy += SIX_DROP * k;
+      if (tile.y < 100) cy = Math.max(cy, tile.y - 4 + h / 2);
+    } else {
+      // Keep the whole crown on screen whatever the camera's position.
+      cy = Math.max(cy, 10 + h / 2);
+    }
   } else {
     // Corner anchor: centre inside the picture, a quarter of its size in from the inner top corner.
     cx = left ? tile.x + tile.w - w * 0.38 : tile.x + w * 0.38;
@@ -187,12 +211,16 @@ export const MvpCrown = React.memo(function MvpCrown({ tile, style, entered = tr
     pointerEvents: "none", zIndex: 45, display: "flex", alignItems: "center", justifyContent: "center",
     ["--tilt" as string]: `${tilt}deg`,
     transform: `rotate(${tilt}deg)`,
-    animation: entered ? "mvpDrop 620ms cubic-bezier(.2,1.5,.4,1) 0ms 1 both" : undefined,
+    animation: leaving
+      ? `mvpLeave ${MVP_LEAVE_MS}ms ease-in 0ms 1 forwards`
+      : entered
+        ? "mvpDrop 620ms cubic-bezier(.2,1.5,.4,1) 0ms 1 both"
+        : undefined,
   };
   return (
     <div style={box}>
       {el}
-      {entered && <Twinkles w={w} h={h} />}
+      {entered && !leaving && <Twinkles w={w} h={h} />}
     </div>
   );
 });

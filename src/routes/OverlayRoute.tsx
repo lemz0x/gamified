@@ -23,7 +23,7 @@ import {
 } from "../coords";
 import type { CardId } from "../cards";
 import { R5PlayedCard, R5SamSilenced, placeCard, placeHostCard, type CardPlacement } from "../components/R5CardFx";
-import { MvpCrown } from "../components/MvpCrown";
+import { MVP_LEAVE_MS, MvpCrown } from "../components/MvpCrown";
 import { MutedTileOverlay } from "../components/MutedTileOverlay";
 
 // ── constants ───────────────────────────────────────────────────────────
@@ -113,7 +113,9 @@ export function OverlayRoute() {
   const [playedCards, setPlayedCards] = useState<readonly PlayedCardSprite[]>([]);
   // MVP crown (producer panel): which guest wears it, in which layout. Drawn on
   // that guest's camera until the producer clears it.
-  const [mvp, setMvp] = useState<{ seat: SeatId; layout: GuestLayout } | null>(null);
+  const [mvp, setMvp] = useState<{ seat: SeatId; layout: GuestLayout; leaving?: boolean } | null>(null);
+  const mvpLeaveTimerRef = useRef<number | null>(null);
+  useEffect(() => () => { if (mvpLeaveTimerRef.current !== null) window.clearTimeout(mvpLeaveTimerRef.current); }, []);
 
   // STFU-on-Sam: SILENCED treatment over Sam's tile. The overlay sits ABOVE
   // Sam Cam in every show scene (unlike the underlay, which is below him —
@@ -202,12 +204,21 @@ export function OverlayRoute() {
         window.setTimeout(() => setR5Tiles({ "6": loadCalibratedTiles("6", "r5"), "4": loadCalibratedTiles("4", "r5") }), 300);
         break;
       case "mvp": {
-        if (msg.seat === null) { setMvp(null); break; }
+        if (mvpLeaveTimerRef.current !== null) { window.clearTimeout(mvpLeaveTimerRef.current); mvpLeaveTimerRef.current = null; }
+        if (msg.seat === null) {
+          // Cleared: play the crown's exit, then remove it.
+          setMvp((prev) => (prev ? { ...prev, leaving: true } : null));
+          mvpLeaveTimerRef.current = window.setTimeout(() => {
+            mvpLeaveTimerRef.current = null;
+            setMvp((prev) => (prev?.leaving ? null : prev));
+          }, MVP_LEAVE_MS + 40);
+          break;
+        }
         // Seat L3/R3 only exists with six guests (same safety net as cards).
         const layout: GuestLayout = msg.seat === "L3" || msg.seat === "R3" ? "6" : (msg.layout ?? urlLayout);
         const seat = msg.seat;
         // Same guest again (a late-joiner re-send) keeps the existing crown, without replaying its drop.
-        setMvp((prev) => (prev && prev.seat === seat && prev.layout === layout ? prev : { seat, layout }));
+        setMvp((prev) => (prev && !prev.leaving && prev.seat === seat && prev.layout === layout ? prev : { seat, layout }));
         break;
       }
       case "chatToScreen":
@@ -269,7 +280,9 @@ export function OverlayRoute() {
         title="data-channel"
       />
       {samSilenced && (r5 ? <R5SamSilenced tile={samTile} /> : <MutedTileOverlay tile={samTile} variant="host" />)}
-      {mvp && mvpTile && <MvpCrown key={`${mvp.layout}-${mvp.seat}`} tile={mvpTile} style="pixel-tag" />}
+      {mvp && mvpTile && (
+        <MvpCrown key={`${mvp.layout}-${mvp.seat}`} tile={mvpTile} style="pixel-tag" layout={mvp.layout} leaving={mvp.leaving} />
+      )}
       {playedCards.map((c) => (
         <R5PlayedCard
           key={c.id}
