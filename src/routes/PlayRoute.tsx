@@ -1150,7 +1150,7 @@ function PlaySurface({ identity, push, seats }: PlaySurfaceProps) {
       // Use the VDO.Ninja label as the author. The roster label sync
       // (on rosterUpdate) keeps this label in sync with producer-set names.
       // ChatMessage carries only the label — no seat/UUID to resolve through.
-      send({ type: "chatToScreen", author: msg.label, message: sanitized, ts: Date.now() });
+      send({ type: "chatToScreen", author: msg.label, message: sanitized, layout: layoutRef.current, ts: Date.now() });
     },
     [send],
   );
@@ -1193,6 +1193,7 @@ function PlaySurface({ identity, push, seats }: PlaySurfaceProps) {
         cardId: card.id,
         targetSeat: target.seat,
         targetLabel: target.label,
+        layout: layoutRef.current,
         ts: Date.now(),
       });
       // Play SFX locally so the guest who played the card hears it immediately.

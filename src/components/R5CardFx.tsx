@@ -368,6 +368,7 @@ const BH = Math.ceil(CARD_H * Math.cos((ROT * Math.PI) / 180) + CARD_W * Math.si
 const JUMBO_BOTTOM = 655; // jumbotron bezel ends at y 653
 const FREE_LIMIT = { L: 538, R: 1382 }; // topic-area limit, x 540 / 1380
 const JUMBO_LIMIT = { L: 496, R: 1424 }; // jumbotron screen, x 498 / 1422
+const DESK_TOP = 946; // top surface of every r5 desk (obs-pack/geometry.json desk.top_y)
 
 export interface CardPlacement {
   cx: number;
@@ -405,13 +406,14 @@ export function placeCard(tile: Tile): CardPlacement {
 
 /**
  * Sam's played card (host plays): standing on the desk just right of his
- * shoulder, beside the plant (Lemz's pick "S5", 2026-11-18). Anchored to Sam's
- * host tile (HOST_TILE 521,498 902x507 puts it at 1245,875), so it follows his
- * calibration. Below the topic area (y > 655) and clear of the bottom-row guest
- * cards in both layouts. The overlay is the top layer, so it sits in front of Sam.
+ * shoulder, beside the plant (Lemz's pick "S5", 2026-11-18). Across, it follows
+ * Sam's host tile (HOST_TILE_R5 493,446 932x524 puts it at x 1241); down, it
+ * stands on the desk top whatever Sam's size, so it never floats when Sam Cam is
+ * moved or rescaled. Below the topic area (y > 655) and clear of the bottom-row
+ * guest cards in both layouts. The overlay is the top layer, so it sits in front of Sam.
  */
 export function placeHostCard(host: Tile): CardPlacement {
-  return { cx: host.x + host.w * 0.8027, cy: host.y + host.h * 0.7436, scale: 1, rot: ROT };
+  return { cx: host.x + host.w * 0.8027, cy: DESK_TOP - CARD_H / 2 + 1, scale: 1, rot: ROT };
 }
 
 /** Stepped (pixel-cornered) rectangle outline for the card's inner frame. */

@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { CardId } from "../cards";
 import { EMOJIS, type Emoji } from "../emojis";
-import { SEAT_ORDER, type SeatId, type Tile, type TileMap, type TileSet } from "../coords";
+import { SEAT_ORDER, type GuestLayout, type SeatId, type Tile, type TileMap, type TileSet } from "../coords";
 
 // ── URL builders ────────────────────────────────────────────────────────
 
@@ -268,6 +268,9 @@ export interface CardPlayEvent {
   /** Targeted guest's seat (host can never be targeted; see spec §3.1). */
   targetSeat: SeatId;
   targetLabel: string;
+  /** The sender's guest layout (its `?layout=`). The one Overlay source serves both the 4- and
+   *  6-guest scenes, so it places the played card by this. Absent from older senders. */
+  layout?: GuestLayout;
   ts: number;
 }
 
@@ -368,6 +371,8 @@ export interface ChatToScreenEvent {
   author: string;
   /** The message text to display. Plain text, HTML already stripped. */
   message: string;
+  /** The sender's guest layout; the overlay narrows the card for four guests. Absent from older senders. */
+  layout?: GuestLayout;
   ts: number;
 }
 
@@ -546,6 +551,11 @@ function isValidTileMap(v: unknown): boolean {
 }
 
 /** Validate the `from` sender field on emoji and cardPlay events. */
+/** Optional `layout` field: absent, or exactly "4" / "6". */
+function isValidOptionalLayout(v: unknown): boolean {
+  return v === undefined || v === "4" || v === "6";
+}
+
 function isValidSender(v: unknown): v is EventSender {
   if (!v || typeof v !== "object") return false;
   const s = v as Record<string, unknown>;
@@ -577,6 +587,7 @@ export function validatePayload(raw: unknown): EventPayload | null {
       if (!VALID_CARD_IDS.has(p.cardId as CardId)) return null;
       if (!isValidSeatId(p.targetSeat)) return null;
       if (!isValidSender(p.from)) return null;
+      if (!isValidOptionalLayout(p.layout)) return null;
       break;
     case "muteGuest":
     case "unmuteGuest":
@@ -625,6 +636,7 @@ export function validatePayload(raw: unknown): EventPayload | null {
     case "chatToScreen":
       if (!isValidDisplayString(p.author, MAX_AUTHOR_LEN)) return null;
       if (!isValidDisplayString(p.message, MAX_MESSAGE_LEN)) return null;
+      if (!isValidOptionalLayout(p.layout)) return null;
       break;
     case "chatToScreenClear":
       // No fields beyond type + ts

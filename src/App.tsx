@@ -8,6 +8,11 @@ const UnderlayRoute = lazy(() => import("./routes/UnderlayRoute").then((m) => ({
 const OverlayRoute = lazy(() => import("./routes/OverlayRoute").then((m) => ({ default: m.OverlayRoute })));
 const PlayRoute = lazy(() => import("./routes/PlayRoute").then((m) => ({ default: m.PlayRoute })));
 const ProducerRoute = lazy(() => import("./routes/ProducerRoute").then((m) => ({ default: m.ProducerRoute })));
+// Design preview (card placement, MVP crown, featured-chat width). Dev server only: in a production build
+// import.meta.env.DEV is false, so this import and its route are dropped from the bundle.
+const PreviewRoute = import.meta.env.DEV
+  ? lazy(() => import("./routes/PreviewRoute").then((m) => ({ default: m.PreviewRoute })))
+  : null;
 
 // Overlay suspense fallback: empty transparent div so OBS never captures
 // a loading flash. Panel fallback: minimal centered loading text.
@@ -81,6 +86,7 @@ export default function App() {
           <Route path="/producer" element={<ProducerRoute />} />
           <Route path="/chat" element={<ChatRoute />} />
           <Route path="/editorchat" element={<ChatRoute defaultLabel="Phil" />} />
+          {PreviewRoute && <Route path="/preview" element={<PreviewRoute />} />}
           </Routes>
         </Suspense>
       </RouteErrorBoundary>

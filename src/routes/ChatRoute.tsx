@@ -131,9 +131,9 @@ export function ChatRoute({ defaultLabel = "Lemz" }: ChatRouteProps) {
     (msg: ChatMessage) => {
       const sanitized = sanitizeForOverlay(msg.msg);
       if (!sanitized) return;
-      send({ type: "chatToScreen", author: msg.label, message: sanitized, ts: Date.now() });
+      send({ type: "chatToScreen", author: msg.label, message: sanitized, layout, ts: Date.now() });
     },
-    [send],
+    [send, layout],
   );
 
   const clearChatScreen = useCallback(() => {
