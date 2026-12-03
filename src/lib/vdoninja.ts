@@ -462,6 +462,16 @@ export interface SamCooldownEvent {
   ts: number;
 }
 
+/** Producer crowned a guest MVP (seat), or cleared the crown (null). The overlay draws the crown on that
+ *  guest's camera until the next mvp event. Re-sent on getRoster while a crown is up, for late joiners. */
+export interface MvpEvent {
+  type: "mvp";
+  seat: SeatId | null;
+  /** The producer's guest layout, so the shared overlay finds the right camera. */
+  layout?: GuestLayout;
+  ts: number;
+}
+
 /** Discriminated union of every payload the app sends over the channel. */
 export type EventPayload =
   | EmojiEvent
@@ -482,7 +492,8 @@ export type EventPayload =
   | MicStateEvent
   | SamVoteEvent
   | SamStfuEvent
-  | SamCooldownEvent;
+  | SamCooldownEvent
+  | MvpEvent;
 
 // ── Inbound payload validation ───────────────────────────────────────────
 
@@ -491,7 +502,7 @@ const VALID_TYPES = new Set([
   "calibration", "muteGuest", "unmuteGuest",
   "buzzIn", "buzzOff", "trackerUpdate",
   "chatToScreen", "chatToScreenClear", "guestSelfUnmuted", "micState", "getRoster",
-  "samVote", "samStfu", "samCooldown",
+  "samVote", "samStfu", "samCooldown", "mvp",
 ] as const);
 
 const VALID_SEAT_IDS = new Set<SeatId>(SEAT_ORDER);
@@ -619,6 +630,10 @@ export function validatePayload(raw: unknown): EventPayload | null {
       break;
     case "samCooldown":
       if (typeof p.cooldownEndsAt !== "number") return null;
+      break;
+    case "mvp":
+      if (p.seat !== null && !isValidSeatId(p.seat)) return null;
+      if (!isValidOptionalLayout(p.layout)) return null;
       break;
     case "calibration":
       if (!isValidTileMap(p.tiles)) return null;

@@ -380,14 +380,16 @@ export interface CardPlacement {
 /**
  * Where the played card sits: centred in the gap on the inner side of the
  * player's camera, between the room frame (6 px outside the picture) and the
- * next obstacle, never over a camera or the topic media. Below the jumbotron
- * the obstacle is the topic-area limit; level with it, the jumbotron screen.
- * Scale is as large as the gap allows (max 1). If that drops below 0.7 on a
- * top-row camera (four-up), the card goes in the band above the camera instead.
+ * next obstacle, never over a camera. Below the jumbotron the obstacle is the
+ * topic-area limit; level with it, the jumbotron screen. Scale is as large as
+ * the gap allows (max 1). Where that gap is too narrow (below 0.7: the
+ * four-guest top row), the card keeps the column and size it has lower down and
+ * overlaps the jumbotron's edge a little: always beside the player's own camera
+ * (Lemz, 2026-12-03; a card above the camera read badly).
  */
 export function placeCard(tile: Tile): CardPlacement {
   const side = tile.x + tile.w / 2 < 960 ? "L" : "R";
-  const right = tile.x + tile.w, bottom = tile.y + tile.h, tcx = tile.x + tile.w / 2, tcy = tile.y + tile.h / 2;
+  const right = tile.x + tile.w, bottom = tile.y + tile.h, tcy = tile.y + tile.h / 2;
   const frameEdge = side === "L" ? right + 6 : tile.x - 6;
   const gapTo = (limit: number) => Math.abs(limit - frameEdge);
   let cx: number, cy: number, s: number;
@@ -397,9 +399,7 @@ export function placeCard(tile: Tile): CardPlacement {
     cy = (JUMBO_BOTTOM + bottom) / 2; s = Math.min(1, gapTo(FREE_LIMIT[side]) / BW); cx = (frameEdge + FREE_LIMIT[side]) / 2;
   } else {
     cy = tcy; s = Math.min(1, gapTo(JUMBO_LIMIT[side]) / BW); cx = (frameEdge + JUMBO_LIMIT[side]) / 2;
-    const band = tile.y - 6;
-    // Only a top-row camera has free space above it; any lower camera has another camera there.
-    if (s < 0.7 && band >= 100 && band <= 200) { s = Math.min(1, (band - 8) / BH); cx = tcx; cy = band / 2 + 2; }
+    if (s < 0.7) { s = Math.min(1, gapTo(FREE_LIMIT[side]) / BW); cx = (frameEdge + FREE_LIMIT[side]) / 2; }
   }
   return { cx, cy, scale: s, rot: side === "L" ? ROT : -ROT };
 }

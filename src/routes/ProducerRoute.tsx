@@ -222,6 +222,8 @@ function formatEvent(
       return `${nameOf(msg.from.kind, msg.from.kind === "guest" ? msg.from.seat : undefined, msg.from.kind === "host" ? msg.from.label : undefined)} voted to STFU the host`;
     case "samStfu":
       return "STFU on host landed — Sam + non-voters silenced 10s";
+    case "mvp":
+      return msg.seat ? `MVP: ${roster[msg.seat] || msg.seat}` : "MVP crown cleared";
     default:
       return null;
   }
@@ -281,6 +283,7 @@ const NEON = {
   green: "#22ff8a",
   red: "#ff2e6b",
   amber: "#ffb000",
+  gold: "#ffd700",
 } as const;
 
 // ── component ───────────────────────────────────────────────────────────
@@ -342,6 +345,10 @@ function ProducerPanel() {
   const [samWindowId, setSamWindowId] = useState<number | null>(null);
   const [samSecondsLeft, setSamSecondsLeft] = useState<number | null>(null);
   const samWindowTimerRef = useRef<number | null>(null);
+  // MVP crown: who wears it now. Memory only (never persisted), so a crown can't
+  // come back from last week; re-sent on getRoster while one is up.
+  const [mvpSeat, setMvpSeat] = useState<SeatId | null>(null);
+  const mvpRef = useRef<SeatId | null>(null);
   const rosterDirty =
     seats.some((s) => draftRoster[s] !== roster[s]) ||
     draftHostName !== hostName;
@@ -484,6 +491,12 @@ function ProducerPanel() {
           ts: Date.now(),
         });
       }
+      // Another producer dock changed the crown: mirror it, so this dock can't
+      // re-send a crown that was cleared elsewhere (or miss one set elsewhere).
+      if (msg.type === "mvp") {
+        mvpRef.current = msg.seat;
+        setMvpSeat(msg.seat);
+      }
       // A wrapper just mounted (or refreshed mid-show); re-announce the
       // current roster and tracker so it doesn't show defaults until the
       // producer manually re-saves.
@@ -502,9 +515,14 @@ function ProducerPanel() {
           answers: lastTrackerRef.current.answers,
           ts: Date.now(),
         });
+        // A refreshed overlay gets the crown back. Only while one is up: a
+        // producer that just reloaded (null) must not clear a crown on screen.
+        if (mvpRef.current) {
+          sendRef.current?.({ type: "mvp", seat: mvpRef.current, layout, ts: Date.now() });
+        }
       }
     },
-    [roster, hostName, seats, tileSet, buzzOn, buzzOff],
+    [roster, hostName, seats, tileSet, buzzOn, buzzOff, layout],
   );
 
   const { iframeRef, send } = useVdoNinja({ onMessage });
@@ -525,6 +543,15 @@ function ProducerPanel() {
     saveHostName(draftHostName);
     send({ type: "rosterUpdate", names: draftRoster, hostName: draftHostName, ts: Date.now() });
   }, [draftRoster, draftHostName, send]);
+
+  const setMvp = useCallback(
+    (seat: SeatId | null) => {
+      mvpRef.current = seat;
+      setMvpSeat(seat);
+      send({ type: "mvp", seat, layout, ts: Date.now() });
+    },
+    [send, layout],
+  );
 
   const resetRoster = useCallback(() => {
     const fresh = defaultRoster();
@@ -878,6 +905,39 @@ function ProducerPanel() {
               COOLDOWN {Math.max(0, Math.ceil((samCooldownEndsAt - Date.now()) / 1000))}s
             </span>
           )}
+        </div>
+      </Section>
+
+      <Section title="MVP">
+        <div style={styles.rosterGrid}>
+          {seats.map((seat) => {
+            const on = mvpSeat === seat;
+            return (
+              <button
+                key={seat}
+                type="button"
+                onClick={(e) => { setMvp(on ? null : seat); e.currentTarget.blur(); }}
+                style={{ ...styles.muteSeatBtn, ...(on ? styles.mvpSeatActive : {}) }}
+              >
+                <span style={styles.muteSeatName}>{roster[seat] || seat}</span>
+                <span style={{ ...styles.muteSeatStatus, ...(on ? { color: NEON.gold } : {}) }}>
+                  {on ? "MVP" : "Crown"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={styles.row}>
+          <button
+            type="button"
+            onClick={(e) => { setMvp(null); e.currentTarget.blur(); }}
+            style={styles.secondaryButton}
+          >
+            Clear MVP
+          </button>
+          <span style={styles.hint}>
+            Puts a crown on that guest's camera until you clear it. One MVP at a time.
+          </span>
         </div>
       </Section>
 
@@ -1324,6 +1384,11 @@ const styles: Record<string, CSSProperties> = {
   },
   // Self-muted (guest clicked their own VDO.Ninja mic): amber, distinct
   // from the red host-mute so the producer can tell who silenced whom.
+  // MVP: gold = highlight (design system).
+  mvpSeatActive: {
+    borderColor: NEON.gold,
+    background: "rgba(255, 215, 0, 0.12)",
+  },
   muteSeatSelf: {
     borderColor: NEON.amber,
     background: `rgba(255, 176, 0, 0.08)`,

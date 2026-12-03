@@ -77,7 +77,7 @@ export function PreviewRoute() {
   const card = (["stfu", "wrapitup", "micdrop"] as const).find((c) => c === q.get("card")) ?? "stfu";
   const playSeats = (q.get("seats") ?? "L2,R2").split(",").filter((s): s is SeatId => (seats as readonly string[]).includes(s));
   const fix = q.get("fix") !== "0";
-  const crown = CROWN_STYLES.find((c) => c === q.get("crown")) ?? "pixel";
+  const crown = CROWN_STYLES.find((c) => c === q.get("crown")) ?? "pixel-tag";
   const crownSeat = seats.find((s) => s === q.get("seat")) ?? "L2";
   const chatW = Number(q.get("chatw")) || FEATURED_CHAT_MAX_W[layout];
   const msg = q.get("msg") === "short" ? "short" : "long";

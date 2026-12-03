@@ -23,6 +23,8 @@ const GOLD = "#ffd700";
 const GOLD_LIGHT = "#fff3a0";
 const GOLD_SHADE = "#c99a00";
 const OUTLINE = "#3a2600";
+/** CSS pixels per crown cell on a 300 px camera. */
+const PIXEL_PX = 4.6;
 
 // ── pixel crown, built on a grid so it stays crisp ───────────────────────
 const CW = 17, CH = 12;
@@ -135,7 +137,7 @@ function crownArt(style: CrownStyle, k: number): { el: React.ReactNode; w: numbe
       ),
     };
   }
-  const px = 4.6 * k;
+  const px = PIXEL_PX * k;
   const crown = <PixelCrown px={px} />;
   const cw = (CW + 2) * px, ch = (CH + 2) * px;
   if (style === "pixel") return { el: <div style={{ filter: "drop-shadow(0 5px 6px rgba(0,0,0,.55))" }}>{crown}</div>, w: cw, h: ch };
@@ -155,17 +157,31 @@ function crownArt(style: CrownStyle, k: number): { el: React.ReactNode; w: numbe
 
 /**
  * The crown on `tile`'s inner top corner (the corner nearest the middle of the screen), tilted outward so it
- * looks set on the corner. It overhangs the picture's edge only slightly, so it never covers the name plate
- * of the camera above. `entered` false skips the landing animation (late joiners, refreshes).
+ * looks set on the corner. The pixel crowns perch on the frame and stick up above it (over the corner of the
+ * name plate above, where there is one; names are centred, so no name is covered). `entered` false skips the landing animation (late joiners, refreshes).
  */
 export const MvpCrown = React.memo(function MvpCrown({ tile, style, entered = true }: { tile: Tile; style: CrownStyle; entered?: boolean }) {
   const k = tile.w / 300;
   const left = tile.x + tile.w / 2 < 960;
   const { el, w, h } = crownArt(style, k);
-  const tilt = style === "badge" ? 0 : left ? 16 : -16;
-  // Corner anchor: crown centre sits inside the picture, a quarter of its size in from the inner top corner.
-  const cx = left ? tile.x + tile.w - w * 0.38 : tile.x + w * 0.38;
-  const cy = tile.y + h * (style === "badge" ? 0.56 : 0.36);
+  const pixelFamily = style === "pixel" || style === "pixel-tag";
+  const tilt = style === "badge" ? 0 : pixelFamily ? (left ? 12 : -12) : left ? 16 : -16;
+  let cx: number, cy: number;
+  if (pixelFamily) {
+    // Perched on the camera frame (Lemz, 2026-12-03): the crown's band rests on the room frame's top edge
+    // (6 px above the picture) right at the inner corner, overhanging it a little; the MVP tag hangs over the
+    // picture's corner below it.
+    const crownH = (CH + 2) * PIXEL_PX * k;
+    cx = left ? tile.x + tile.w - w * 0.16 : tile.x + w * 0.16;
+    cy = tile.y - 6 - crownH + 3 * PIXEL_PX * k + h / 2;
+    // A camera near the top of the canvas (six-guest top row, y 26) has no room above: keep the whole crown
+    // on screen and let it sit lower over the picture instead.
+    cy = Math.max(cy, 10 + h / 2);
+  } else {
+    // Corner anchor: centre inside the picture, a quarter of its size in from the inner top corner.
+    cx = left ? tile.x + tile.w - w * 0.38 : tile.x + w * 0.38;
+    cy = tile.y + h * (style === "badge" ? 0.56 : 0.36);
+  }
   const box: CSSProperties = {
     position: "absolute", left: Math.round(cx - w / 2), top: Math.round(cy - h / 2), width: w, height: h,
     pointerEvents: "none", zIndex: 45, display: "flex", alignItems: "center", justifyContent: "center",

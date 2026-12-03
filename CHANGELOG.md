@@ -4,6 +4,24 @@ All notable changes to Gamified are documented here. Versions follow the show's 
 
 ---
 
+## [Unreleased] — branch `feat/four-guest-cards-crown`, 2026-12-03
+
+Fixes from the first four-guest r5 show, plus the MVP crown.
+
+### Added
+- **MVP crown:** an MVP section on the producer panel (one button per guest, plus Clear MVP) sends a new `mvp` event. The overlay draws a gold pixel crown with an MVP tag perched on that guest's camera frame, at the inner top corner, until it's cleared (`src/components/MvpCrown.tsx`, Lemz's pick B). The producer re-sends it on `getRoster` while a crown is up, and the overlay now sends `getRoster` on load, so a refreshed overlay gets the crown back. It is never persisted, so last week's crown can't come back.
+- **Dev-only `/preview` page** (`npm run dev`, then `/preview`): the r5 room with the real overlay components and controls for played cards, crown styles, featured-chat width and Sam. It is not in production builds.
+
+### Fixed
+- **Four-guest played cards landed between the rows.** The r5 collection has one Overlay source for both layouts and its URL has no `layout`, so 4-guest cards used six-guest positions. `cardPlay` and `chatToScreen` now carry the sender's layout (optional, validated; guests and the chat dock already know theirs), and the overlay uses it, falling back to its URL for older senders. Top-row cards now sit beside the camera at full size, overlapping the jumbotron's edge a little, instead of above it (Lemz). Six-guest positions are unchanged.
+- **Featured chat in four-guest shows** is capped at 1040 px (was 1100), clear of the bottom name plates. Six guests keep 1100.
+- **Sam's r5 position:** Sam Cam was moved and enlarged in the r5 collection (493,446, 932x524). The r5 default is now `HOST_TILE_R5`, with its own override slot (`gamified.tiles.host.r5.v1`), so SILENCED-on-Sam centres on him. His played card stands on the desk top whatever his size.
+
+### Deploying
+- Every surface has to be on the new build for the layout fix: refresh the Overlay, the guests and the chat dock after the deploy (an old sender or an old overlay falls back to the six-guest guess).
+
+---
+
 ## [v1.8] — 2026-11-18
 
 Round 5 set refresh. Everything visual in this release is behind `?set=r5`, which only the round 5 OBS scene collection carries; without it every route behaves as v1.7 (one exception: the featured-chat fix below applies everywhere).
@@ -20,7 +38,7 @@ Round 5 set refresh. Everything visual in this release is behind `?set=r5`, whic
 - **r5 SILENCED on Sam:** the STFU-on-Sam result now draws the round 5 pixel tag on Sam with a soft red wash that fades out inside his frame (classic keeps the old label). Sam's tile is read at the moment of the result, so a host calibration saved after the Overlay loaded is used.
 - **Self-muted guests show the muted mic icon** on the host panel (still amber), instead of the speaker icon.
 - **Darker host-mute red** on the producer seat buttons (`#d81e3c`) and Sam's host panel rows (`#b0182f` border, `#ff3a4f` name), so host mute reads apart from the amber SELF-MUTED state (Sam's request). On-stream washes unchanged.
-- **Overlay layout:** `/overlay` now reads `?layout=` (default 6). On a 4-guest show the Overlay URL MUST carry `layout=4`, like the Underlay; an event naming seat L3 or R3 is always placed as six-guest.
+- **Overlay layout:** `/overlay` now reads `?layout=` (default 6). On a 4-guest show the Overlay URL MUST carry `layout=4`, like the Underlay; an event naming seat L3 or R3 is always placed as six-guest. (Superseded in the next release: the live collection shares one Overlay between both layouts, so events now carry the layout.)
 
 ### Fixed
 - **Featured chat fade** (from staging `414127e`): the fade wrapper is keyed per message, so a second featured chat inside 15 s gets its own full fade instead of the first one's clock, and a third is no longer lost.

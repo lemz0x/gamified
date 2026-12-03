@@ -23,6 +23,7 @@ import {
 } from "../coords";
 import type { CardId } from "../cards";
 import { R5PlayedCard, R5SamSilenced, placeCard, placeHostCard, type CardPlacement } from "../components/R5CardFx";
+import { MvpCrown } from "../components/MvpCrown";
 import { MutedTileOverlay } from "../components/MutedTileOverlay";
 
 // ── constants ───────────────────────────────────────────────────────────
@@ -110,6 +111,9 @@ export function OverlayRoute() {
     "4": loadCalibratedTiles("4", "r5"),
   }));
   const [playedCards, setPlayedCards] = useState<readonly PlayedCardSprite[]>([]);
+  // MVP crown (producer panel): which guest wears it, in which layout. Drawn on
+  // that guest's camera until the producer clears it.
+  const [mvp, setMvp] = useState<{ seat: SeatId; layout: GuestLayout } | null>(null);
 
   // STFU-on-Sam: SILENCED treatment over Sam's tile. The overlay sits ABOVE
   // Sam Cam in every show scene (unlike the underlay, which is below him —
@@ -197,6 +201,15 @@ export function OverlayRoute() {
         if (!r5 || msg.set !== "r5") break;
         window.setTimeout(() => setR5Tiles({ "6": loadCalibratedTiles("6", "r5"), "4": loadCalibratedTiles("4", "r5") }), 300);
         break;
+      case "mvp": {
+        if (msg.seat === null) { setMvp(null); break; }
+        // Seat L3/R3 only exists with six guests (same safety net as cards).
+        const layout: GuestLayout = msg.seat === "L3" || msg.seat === "R3" ? "6" : (msg.layout ?? urlLayout);
+        const seat = msg.seat;
+        // Same guest again (a late-joiner re-send) keeps the existing crown, without replaying its drop.
+        setMvp((prev) => (prev && prev.seat === seat && prev.layout === layout ? prev : { seat, layout }));
+        break;
+      }
       case "chatToScreen":
         setChatScreenSprite({
           id: nextId(),
@@ -231,7 +244,20 @@ export function OverlayRoute() {
 
   // Hidden VDO.Ninja data-only codirector iframe.
   const overlayUrl = useMemo(() => buildOverlayDataOnlyUrl(), []);
-  const { iframeRef } = useVdoNinja({ onMessage });
+  const { iframeRef, send } = useVdoNinja({ onMessage });
+
+  // On mount (or an OBS refresh), ask the producer for current state, so a crown
+  // that is already up comes back. Same handshake the underlay and wrappers use.
+  useEffect(() => {
+    const id = window.setTimeout(() => send({ type: "getRoster", ts: Date.now() }), 1500);
+    return () => window.clearTimeout(id);
+  }, [send]);
+
+  // The crowned guest's camera, from this set's tiles (with this machine's calibration).
+  const mvpTile = useMemo(
+    () => (mvp ? (r5 ? r5Tiles[mvp.layout] : loadCalibratedTiles(mvp.layout, "classic"))[mvp.seat] : null),
+    [mvp, r5, r5Tiles],
+  );
 
   return (
     <>
@@ -243,6 +269,7 @@ export function OverlayRoute() {
         title="data-channel"
       />
       {samSilenced && (r5 ? <R5SamSilenced tile={samTile} /> : <MutedTileOverlay tile={samTile} variant="host" />)}
+      {mvp && mvpTile && <MvpCrown key={`${mvp.layout}-${mvp.seat}`} tile={mvpTile} style="pixel-tag" />}
       {playedCards.map((c) => (
         <R5PlayedCard
           key={c.id}
