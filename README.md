@@ -47,10 +47,11 @@ npm run typecheck  # tsc only, no bundle
 |-------|---------|
 | `/play` | Guest/host/editor wrapper: VDO.Ninja iframe + cards + emoji + chat + buzz + mute |
 | `/underlay` | OBS browser source (beneath camera layers): emoji floats, card animations, STFU overlays, mute indicators, calibration |
-| `/overlay` | OBS browser source (top layer): chat-to-screen card, Sam's SILENCED wash (STFU-on-Sam), future top-layer elements |
+| `/overlay` | OBS browser source (top layer): chat-to-screen card, Sam's SILENCED wash (STFU-on-Sam), the MVP crown |
 | `/producer` | Dockable producer panel: roster, mute controls, buzz board, reset cards, STFU on Sam, host tracker, activity feed, calibration |
 | `/chat` | Standalone chat UI |
 | `/editorchat` | Chat-only route for editor (default label "Phil") |
+| `/preview` | Design preview for `npm run dev` only (r5 room with the real overlay components); it is left out of production builds |
 
 ## Cards
 
@@ -66,13 +67,12 @@ Three cards, reset by producer between rounds. STFU (1 use), WRAP IT UP (3 uses)
 
 | Repo | Purpose | Branch |
 |------|---------|--------|
-| `thaneclaw/gamified-hermes-staging` | All development and staging | `staging` |
-| `lemz0x/gamified` | Production | `main` |
+| `lemz0x/gamified` | Production and all current development | feature branches off `main`, merged into `main` |
+| `thaneclaw/gamified-hermes-staging` | Earlier development repo, unused since Aug 27 2026 | `staging` |
 
-- Feature branches auto-deploy preview URLs via Cloudflare Pages
-- `staging` branch auto-deploys to `gamified-hermes-staging.pages.dev`
-- After testing, Lemz opens a PR from `staging` to `lemz0x/gamified` `main`
-- Production deploys to `gamified-2e9.pages.dev`
+- Every branch in `lemz0x/gamified` gets a Cloudflare Pages preview URL (`<branch>.gamified-2e9.pages.dev`)
+- Lemz tests on the branch preview and merges the branch to `main` himself
+- Production deploys from `main` to `gamified-2e9.pages.dev`
 
 ## Show day setup
 
@@ -149,7 +149,7 @@ reconnects.
 
 For tile calibration during setup, append `?calibrate=1` to the URL.
 
-**Round 5 collection:** the Underlay URL carries `?set=r5` (plus `&layout=4` in a 4-guest collection), and so must the Overlay below. See [`docs/obs-scene-setup.md`](./docs/obs-scene-setup.md).
+**Round 5 collection:** the Underlay URL carries `?set=r5` (plus `&layout=4` in a 4-guest scene), and so must the Overlay below. See [`docs/obs-scene-setup.md`](./docs/obs-scene-setup.md).
 
 ### OBS browser source — `/overlay` (top layer)
 
@@ -167,8 +167,8 @@ https://gamified-2e9.pages.dev/overlay
   Sam Cam source or the wash will be invisible (the underlay's below-camera
   copy is hidden behind his cam)
 - Full OBS scene stack guidance: [`docs/obs-scene-setup.md`](./docs/obs-scene-setup.md)
-- **On a 4-guest show the Overlay URL MUST carry `layout=4`**, same as the Underlay and every wrapper link
-- **Round 5 collection:** `https://gamified-2e9.pages.dev/overlay?set=r5` (`&layout=4` for 4 guests). It draws the played card beside the player's camera. **Pre-show check: both the Underlay and the Overlay in the r5 collection carry `set=r5`**; if one is missing, card plays show nothing on stream
+- **The Overlay URL does not need `layout`** when one Overlay source serves both the 4- and 6-guest scenes. Each card play, featured chat and MVP crown carries its sender's layout, and the overlay uses that. The overlay reads its own `layout` only for senders on an older build. The Underlay and every wrapper link still carry `layout=4` on a 4-guest show
+- **Round 5 collection:** `https://gamified-2e9.pages.dev/overlay?set=r5`. It draws the played card beside the player's camera. **Pre-show check: both the Underlay and the Overlay in the r5 collection carry `set=r5`**; if only the Overlay has it, card plays show twice (classic centre announcement plus the r5 card); if only the Underlay has it, they show nothing on stream
 
 ### Producer panel — Custom Browser Dock
 
@@ -228,6 +228,8 @@ and producer password baked into the client bundle; see
   `layout=4` show) renders a "Missing URL params" help screen, not a broken
   build.
 - **No tests or CI exist.** Verification is `npm run build` (tsc + vite) plus
-  manual testing on the staging deploy.
+  manual testing on the branch preview. After a merge to `main`, follow
+  "After every release" in
+  [`docs/obs-scene-setup.md`](./docs/obs-scene-setup.md).
 - **npm >= 9** (lockfileVersion 3). No `engines` pin in package.json; any
   modern Node toolchain works.

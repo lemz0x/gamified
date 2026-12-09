@@ -12,10 +12,10 @@ No backend server. Real-time events ride VDO.Ninja's P2P data channels. Hosted o
 
 | Repo | Purpose | Branch |
 |------|---------|--------|
-| `thaneclaw/gamified-hermes-staging` | All development and staging | `staging` |
-| `lemz0x/gamified` | Production (manual PR when tested) | `main` |
+| `lemz0x/gamified` | Production and all current development | feature branches off `main`, merged into `main` |
+| `thaneclaw/gamified-hermes-staging` | Earlier development repo, unused since Aug 27 2026 | `staging` |
 
-Staging auto-deploys to `gamified-hermes-staging.pages.dev`. Production deploys to `gamified-2e9.pages.dev`. The staging repo has no `main` branch. The production repo has no `staging` branch. Lemz opens a PR from staging to production after thorough testing.
+Production deploys from `lemz0x/gamified` `main` to `gamified-2e9.pages.dev`, and every other branch in that repo gets a preview URL (`<branch>.gamified-2e9.pages.dev`). As of December 2026 Lemz develops directly in `lemz0x/gamified`: feature branches are cut from `main` there, tested on the branch preview, then merged to `main` by Lemz. Work no longer passes through the staging repo, on purpose: its `staging` branch last received a commit on Aug 27 2026 and has nothing that `main` lacks.
 
 ## Tech stack
 
@@ -39,10 +39,10 @@ src/
   coords.ts                  # Tile coordinates (1920x1080), SEAT_ORDER, guest layouts (4/6)
   components/
     BuzzPanel.tsx            # Buzz-in button component
-    MutedTileOverlay.tsx     # Classic SILENCED treatment (guest tiles + Sam)
+    MutedTileOverlay.tsx     # Classic SILENCED treatment (guest tile variant + elliptical host variant)
     R5CardFx.tsx             # Round 5 card styles (?set=r5): camera effects, SILENCED, played card
-    MvpCrown.tsx             # MVP crown on a guest's camera (overlay)
-    MutedTileOverlay.tsx     # SILENCED tile wash (guest variant + elliptical host variant)
+    MvpCrown.tsx             # MVP crown on a guest's camera (overlay) + useMvpCrowns state
+    MvpPanel.tsx             # MVP controls on the producer panel (one button per guest, Clear MVP)
   lib/
     vdoninja.ts              # VDO.Ninja iframe wrapper, event types, payload validation
     vdoninjaChat.ts           # VDO.Ninja chat plumbing (websocket, DOMParser sanitization)
@@ -55,9 +55,10 @@ src/
   routes/
     PlayRoute.tsx            # Guest/host/editor wrapper
     UnderlayRoute.tsx        # OBS browser source, beneath camera layers
-    OverlayRoute.tsx         # OBS browser source, top layer (chat-to-screen)
+    OverlayRoute.tsx         # OBS browser source, top layer (featured chat, Sam's SILENCED wash, MVP crown)
     ProducerRoute.tsx        # Dockable producer panel
     ChatRoute.tsx            # Standalone chat UI (/chat + /editorchat)
+    PreviewRoute.tsx         # Dev-only design preview at /preview; left out of production builds
 ```
 
 ## Routes
@@ -70,6 +71,7 @@ src/
 | `/producer` | Dockable producer panel: roster, buzz board, reset cards, host tracker, activity feed, calibration |
 | `/chat` | Standalone chat UI |
 | `/editorchat` | Chat-only route for editor |
+| `/preview` | Dev-only (`npm run dev`) design preview: r5 room with the real overlay components and the MVP panel |
 
 ## Architecture constraints (don't second-guess)
 
@@ -90,15 +92,25 @@ src/
 6. No emoji in code comments or UI text — use the configured set in `src/emojis.ts`.
 7. Preserve the user's existing OBS scene structure.
 8. No credentials in plain text in docs or source code — **accepted exception:** this is a no-backend static site, so room credentials necessarily ship in the client bundle: `room`/`hash`/`password` in `src/lib/vdoninja.ts`, `PRODUCER_PASSWORD` in `src/lib/auth.ts`, and guest push IDs in show links. The rule applies to *new* secrets: don't add credentials anywhere else (docs, comments, example URLs). **Anyone forking or sharing this repo MUST rotate all of these** — checklist in `docs/forking.md`.
+9. The audience only ever sees `/underlay` and `/overlay`. A bug on those two routes outranks any producer-panel or guest-wrapper bug.
+
+**Accepted risks (Lemz, Oct 21 2026).** These were reviewed with Lemz and left unfixed on purpose. Do not fix them or report them again as findings without his sign-off:
+
+- Anyone in the VDO.Ninja room can send any event. There is no sign-in for commands.
+- One host tab at a time. Two open host tabs are unsupported.
+- Two first votes landing in the same instant can race each other.
+- A guest who refreshes mid-show does not get their mute state back. The host re-mutes from the panel if needed.
+
+**What a mute shows on camera (Lemz's decision).** The SILENCED treatment paints for a successful STFU-on-Sam and for a mute-all only. An individual mute by the host or the producer is audio-only: no wash and no badge on the camera. Do not add one.
 
 ## Build workflow
 
-1. Feature branch from `staging`
+1. Feature branch off `main` in `lemz0x/gamified`
 2. `npm run build` must pass (tsc + vite)
 3. Commit with imperative subject + body explaining the why
-4. Push and open PR targeting `staging`
-5. Lemz tests on Cloudflare Pages staging URL
-6. After approval, Lemz opens PR from `staging` to `lemz0x/gamified` `main` for production
+4. Push the branch; Cloudflare Pages builds a preview URL for it
+5. Lemz tests on the branch preview and merges the branch to `main` himself
+6. After a merge, every open surface has to move to the new build before the next show. See "After every release" in [`docs/obs-scene-setup.md`](./docs/obs-scene-setup.md)
 
 ## Cards
 
@@ -136,7 +148,7 @@ Three cards, reset by producer between rounds. STFU (1 use), WRAP IT UP (3 uses)
 
 **Layout on events:** the r5 collection has one Overlay source for both the 4- and 6-guest scenes, so its URL can't say which show is on. `cardPlay`, `chatToScreen` and `mvp` carry the sender's layout (optional; guests, the host, the chat dock and the producer all have `?layout=` in their own URL). The overlay uses it and falls back to its own `?layout=` for older senders. Seats L3/R3 are always six-guest.
 
-**MVP crown:** producer panel MVP section, one guest at a time, sends `mvp` (`seat` or `null` to clear). The overlay draws the pixel crown + MVP tag perched on the inner top corner of that guest's camera frame (`MvpCrown`, style `pixel-tag`). Memory only on the producer (not persisted). No gold glow round the camera: gold glow means "just played a card".
+**MVP crown:** producer panel MVP section, one guest at a time, sends `mvp` (`seat` or `null` to clear). The overlay draws the pixel crown + MVP tag perched on the inner top corner of that guest's camera frame (`MvpCrown`, style `pixel-tag`). Clearing, or crowning a different guest, lets the old crown lift off rather than cutting it (`useMvpCrowns`, shared with `/preview`). Memory only on the producer (not persisted). No gold glow round the camera: gold glow means "just played a card".
 
 **Host tracker:** Producer types per-seat answers, sends via `trackerUpdate` P2P event. Host display shows 2x3 grid below buzzers. Dark cards (#0e0e16), Orbitron font, gold accent. Committed tracker persists to `localStorage` (`gamified.tracker.v1`) via `saveCommittedTracker()`. On producer mount, state initializes from `loadCommittedTracker()`. `sendTracker` and `clearTracker` both persist. `lastTrackerRef` initializes from localStorage (not null), so a producer refresh still serves the correct tracker to late joiners.
 

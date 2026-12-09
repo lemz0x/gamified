@@ -4,12 +4,12 @@ All notable changes to Gamified are documented here. Versions follow the show's 
 
 ---
 
-## [Unreleased] — branch `feat/four-guest-cards-crown`, 2026-12-03
+## [Unreleased] — branch `feat/four-guest-cards-crown`, 2026-12-03 to 2026-12-09
 
 Fixes from the first four-guest r5 show, plus the MVP crown.
 
 ### Added
-- **MVP crown:** an MVP section on the producer panel (one button per guest, plus Clear MVP) sends a new `mvp` event. The overlay draws a gold pixel crown with an MVP tag perched on that guest's camera frame, at the inner top corner, until it's cleared, then lifts off (`src/components/MvpCrown.tsx`, Lemz's pick B). With six guests it sits a little lower on every camera. Clear MVP is always clickable, so a reloaded producer dock can still take a crown off screen. The MVP controls are one shared component (`MvpPanel`), also shown on `/preview`. The producer re-sends it on `getRoster` while a crown is up, and the overlay now sends `getRoster` on load, so a refreshed overlay gets the crown back. It is never persisted, so last week's crown can't come back.
+- **MVP crown:** an MVP section on the producer panel (one button per guest, plus Clear MVP) sends a new `mvp` event. The overlay draws a gold pixel crown with an MVP tag perched on that guest's camera frame, at the inner top corner, until it's cleared, then lifts off; crowning a different guest lifts the old crown off while the new one drops (2026-12-09, from Hermes's review) (`src/components/MvpCrown.tsx`, Lemz's pick B). With six guests it sits a little lower on every camera. Clear MVP is always clickable, so a reloaded producer dock can still take a crown off screen. The MVP controls are one shared component (`MvpPanel`), also shown on `/preview`. The producer re-sends it on `getRoster` while a crown is up, and the overlay now sends `getRoster` on load, so a refreshed overlay gets the crown back. It is never persisted, so last week's crown can't come back.
 - **Dev-only `/preview` page** (`npm run dev`, then `/preview`): the r5 room with the real overlay components and controls for played cards, crown styles, featured-chat width and Sam. It is not in production builds.
 
 ### Fixed

@@ -561,12 +561,12 @@ function isValidTileMap(v: unknown): boolean {
   return SEAT_ORDER.every((s) => isValidTile(m[s]));
 }
 
-/** Validate the `from` sender field on emoji and cardPlay events. */
 /** Optional `layout` field: absent, or exactly "4" / "6". */
 function isValidOptionalLayout(v: unknown): boolean {
   return v === undefined || v === "4" || v === "6";
 }
 
+/** Validate the `from` sender field on emoji and cardPlay events. */
 function isValidSender(v: unknown): v is EventSender {
   if (!v || typeof v !== "object") return false;
   const s = v as Record<string, unknown>;
