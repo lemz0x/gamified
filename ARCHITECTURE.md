@@ -115,7 +115,9 @@ The original build spec listed many items as "out of scope for MVP" or "v2". Mos
 | Sound effects on cards | Built (v1.4 SFX system) |
 | More cards (GOAT, FACTS) | WRAP IT UP added in v1.4 |
 | Square camera publish | Built (v1.6, `aspectratio=square` + `contenthint=detail` + 30fps cap) |
-| Vote tallies, MVP picker, scoreboards | Not built (requires server) |
+| MVP crown (producer picks one guest) | Built December 2026: producer panel sends the `mvp` event over the data channel and the overlay paints it. No server needed |
+| Vote tallies, scoreboards | Not built |
+| Roster-driven nameplates on the camera plates | Parked. They need changes to the OBS scene layout, and hard rule 7 reserves those for Lemz's sign-off |
 | Mobile guest support | Never (desktop only) |
 
 ### Square camera publish (v1.6)

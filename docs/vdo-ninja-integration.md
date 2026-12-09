@@ -176,24 +176,25 @@ here: chat rides VDO.Ninja's websocket, not the P2P data channel
 | Event | Direction | Purpose |
 |-------|-----------|---------|
 | `emoji` | any → all | Emoji reaction; renders a float over the sender's tile |
-| `cardPlay` | guest/host → all | Card played (STFU, MIC DROP, WRAP IT UP) on a target seat |
+| `cardPlay` | guest/host → all | Card played (STFU, MIC DROP, WRAP IT UP) on a target seat. Carries the sender's optional `layout`, so one Overlay source can serve both layouts (December 2026) |
 | `rosterUpdate` | producer → all | Full roster name map + host name broadcast |
 | `cardReset` | producer → all | Reset card counters; epoch-based, idempotent, survives wrapper refresh |
 | `getResetEpoch` | wrapper → producer | Late-joiner handshake: ask for the current reset epoch |
-| `getRoster` | wrapper → producer/peers | Late-joiner handshake: ask for the current roster + tracker |
+| `getRoster` | wrapper → producer/peers | Late-joiner handshake: ask for the current roster + tracker (the reply also re-sends the MVP crown while one is up) |
 | `calibration` | producer → all | Updated tile coordinates from calibration mode |
 | `muteGuest` | host/producer → all | Mute a seat or "all"; individual mutes are advisory, mute-all is force |
 | `unmuteGuest` | host/producer → all | Unmute a seat or "all"; individual unmute after mute-all releases that seat's force |
 | `buzzIn` | guest → all | Buzzer press |
 | `buzzOff` | guest → all | Guest turned their own buzzer off |
 | `trackerUpdate` | producer → all | Tracker title + per-seat answers for the host display |
-| `chatToScreen` | producer/host → overlay | Feature a chat message as an on-screen text card |
+| `chatToScreen` | producer/host → overlay | Feature a chat message as an on-screen text card. Carries the sender's optional `layout` (December 2026) |
 | `chatToScreenClear` | producer/host → overlay | Clear the featured message (fades out) |
 | `guestSelfUnmuted` | guest → host/producer | Advisory: guest self-unmuted; underlay clears this seat's "host"/"muteall" reasons |
 | `micState` | guest → host/producer | Display-only mic state (LIVE / SELF-MUTED) for panels; suppressed during force mutes |
 | `samVote` | guest/producer → all | STFU-on-Sam vote cast into the current window |
 | `samStfu` | host → all | STFU-on-Sam landed: area-mute non-voters + host, paint SILENCED washes, burn voter cards |
 | `samCooldown` | host → all | Vote window expired without threshold; receivers sync cooldown to `cooldownEndsAt` |
+| `mvp` | producer → all | MVP crown (December 2026). `seat` names the guest to crown, `null` clears it with a lift-off. The overlay paints it; the producer dock mirrors it. Carries the producer's optional `layout` |
 
 Every inbound payload passes `validatePayload` (per-type field checks, seat ID
 whitelist, string length bounds, tile geometry bounds) before any surface acts
