@@ -1,5 +1,5 @@
-import React, { type CSSProperties } from "react";
-import type { GuestLayout, Tile } from "../coords";
+import React, { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import type { GuestLayout, SeatId, Tile } from "../coords";
 import { layoutPixelText } from "../lib/pixelFont";
 
 /**
@@ -224,3 +224,46 @@ export const MvpCrown = React.memo(function MvpCrown({
     </div>
   );
 });
+
+/** One crown on screen. A crown being cleared or replaced stays mounted (leaving) until its exit has played. */
+export type MvpCrownState = { id: number; seat: SeatId; layout: GuestLayout; leaving: boolean; leftAt: number };
+
+/**
+ * Crown state shared by the overlay and the /preview page (2026-12-09). `crown(seat, layout)` crowns a guest and
+ * `crown(null)` clears. Clearing, or crowning someone else, lets the current crown lift off instead of cutting
+ * it, so for a moment two crowns can be on screen: the old one leaving, the new one dropping. The same guest
+ * again (a late-joiner re-send) keeps the crown as it is, without replaying its drop.
+ */
+export function useMvpCrowns() {
+  const [crowns, setCrowns] = useState<readonly MvpCrownState[]>([]);
+  const nextId = useRef(1);
+  const timers = useRef(new Set<number>());
+  useEffect(() => {
+    const t = timers.current;
+    return () => { t.forEach((id) => window.clearTimeout(id)); t.clear(); };
+  }, []);
+
+  const crown = useCallback((seat: SeatId | null, layout: GuestLayout = "6") => {
+    const now = performance.now();
+    const id = seat === null ? 0 : nextId.current++;
+    setCrowns((prev) => {
+      const current = prev.find((c) => !c.leaving);
+      if (seat !== null && current && current.seat === seat && current.layout === layout) return prev;
+      const next = prev.map((c) => (c.leaving ? c : { ...c, leaving: true, leftAt: now }));
+      return seat === null ? next : [...next, { id, seat, layout, leaving: false, leftAt: 0 }];
+    });
+    // Drop crowns whose exit has finished. Scheduled outside the state update so it runs once per event; each
+    // event's own sweep removes the crowns it sent off, with room for a late first frame. performance.now() is
+    // monotonic, so a clock change can't strand a crown.
+    const t = window.setTimeout(() => {
+      timers.current.delete(t);
+      setCrowns((prev) => {
+        const keep = prev.filter((c) => !c.leaving || performance.now() - c.leftAt < MVP_LEAVE_MS + 60);
+        return keep.length === prev.length ? prev : keep;
+      });
+    }, MVP_LEAVE_MS + 120);
+    timers.current.add(t);
+  }, []);
+
+  return { crowns, crown };
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   HOST_TILE,
@@ -12,7 +12,7 @@ import {
 } from "../coords";
 import type { CardId } from "../cards";
 import { R5PlayedCard, R5SamSilenced, R5SourceAura, placeCard, placeHostCard } from "../components/R5CardFx";
-import { CROWN_STYLES, MVP_LEAVE_MS, MvpCrown, type CrownStyle } from "../components/MvpCrown";
+import { CROWN_STYLES, MvpCrown, useMvpCrowns, type CrownStyle } from "../components/MvpCrown";
 import { MvpPanel } from "../components/MvpPanel";
 import { ChatScreenCard, FEATURED_CHAT_MAX_W } from "./OverlayRoute";
 
@@ -86,22 +86,19 @@ export function PreviewRoute() {
   const samOld = q.get("samtile") === "old";
   const samTile = samOld ? HOST_TILE : HOST_TILE_R5;
 
-  // Crown on/off, driven by the real producer MVP panel below the stage (clear plays the exit, then hides).
-  const [crownCleared, setCrownCleared] = useState(false);
-  const [crownLeaving, setCrownLeaving] = useState(false);
-  const leaveTimer = useRef<number | null>(null);
+  // Crown on/off, driven by the real producer MVP panel below the stage: the same crown state as the overlay,
+  // so clearing or switching guests plays the old crown's exit.
+  const { crowns, crown: setCrown } = useMvpCrowns();
   const crownSet = (s: SeatId | null) => {
-    if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
-    if (s === null) {
-      setCrownLeaving(true);
-      leaveTimer.current = window.setTimeout(() => { setCrownCleared(true); setCrownLeaving(false); }, MVP_LEAVE_MS);
-      return;
-    }
-    set({ seat: s });
-    setCrownCleared(false);
-    setCrownLeaving(false);
-    replay();
+    if (s !== null) set({ seat: s });
+    setCrown(s, layout);
   };
+  const crowned = crowns.find((c) => !c.leaving && c.layout === layout)?.seat ?? null;
+  // Opening the crown view (or switching layout) starts with the guest named in the URL crowned.
+  useEffect(() => {
+    if (view === "crown") setCrown(crownSeat, layout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, layout]);
 
   // Replay: remounting the overlay layer restarts every animation.
   const [nonce, setNonce] = useState(0);
@@ -235,9 +232,10 @@ export function PreviewRoute() {
           <div key={`o${nonce}`}>
             {view === "cards" &&
               playSeats.map((s) => <R5PlayedCard key={s} card={card} at={placeCard(fix ? tiles[s] : TILES_R5[s])} holdMs={600_000} />)}
-            {view === "crown" && !crownCleared && (
-              <MvpCrown key={crownSeat} tile={tiles[crownSeat]} style={crown} layout={layout} leaving={crownLeaving} />
-            )}
+            {view === "crown" &&
+              crowns
+                .filter((c) => c.layout === layout)
+                .map((c) => <MvpCrown key={c.id} tile={tiles[c.seat]} style={crown} layout={layout} leaving={c.leaving} />)}
             {view === "chat" && (
               <div style={{ position: "absolute", inset: 0, zIndex: 54 }}>
                 <ChatScreenCard sprite={{ id: "p", author: "ChatterName", message: CHAT_TEXT[msg], layout, expiresAt: Infinity }} maxWidth={chatW} />
@@ -271,7 +269,7 @@ export function PreviewRoute() {
           <MvpPanel
             seats={seats}
             roster={Object.fromEntries(seats.map((s) => [s, nameOf(s)]))}
-            mvpSeat={crownCleared || crownLeaving ? null : crownSeat}
+            mvpSeat={crowned}
             onCrown={crownSet}
           />
         </div>

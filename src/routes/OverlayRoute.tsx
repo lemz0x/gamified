@@ -23,7 +23,7 @@ import {
 } from "../coords";
 import type { CardId } from "../cards";
 import { R5PlayedCard, R5SamSilenced, placeCard, placeHostCard, type CardPlacement } from "../components/R5CardFx";
-import { MVP_LEAVE_MS, MvpCrown } from "../components/MvpCrown";
+import { MvpCrown, useMvpCrowns } from "../components/MvpCrown";
 import { MutedTileOverlay } from "../components/MutedTileOverlay";
 
 // ── constants ───────────────────────────────────────────────────────────
@@ -113,9 +113,8 @@ export function OverlayRoute() {
   const [playedCards, setPlayedCards] = useState<readonly PlayedCardSprite[]>([]);
   // MVP crown (producer panel): which guest wears it, in which layout. Drawn on
   // that guest's camera until the producer clears it.
-  const [mvp, setMvp] = useState<{ seat: SeatId; layout: GuestLayout; leaving?: boolean } | null>(null);
-  const mvpLeaveTimerRef = useRef<number | null>(null);
-  useEffect(() => () => { if (mvpLeaveTimerRef.current !== null) window.clearTimeout(mvpLeaveTimerRef.current); }, []);
+  // A cleared or replaced crown lifts off before it goes (useMvpCrowns).
+  const { crowns: mvpCrowns, crown: setMvpCrown } = useMvpCrowns();
 
   // STFU-on-Sam: SILENCED treatment over Sam's tile. The overlay sits ABOVE
   // Sam Cam in every show scene (unlike the underlay, which is below him —
@@ -203,24 +202,11 @@ export function OverlayRoute() {
         if (!r5 || msg.set !== "r5") break;
         window.setTimeout(() => setR5Tiles({ "6": loadCalibratedTiles("6", "r5"), "4": loadCalibratedTiles("4", "r5") }), 300);
         break;
-      case "mvp": {
-        if (mvpLeaveTimerRef.current !== null) { window.clearTimeout(mvpLeaveTimerRef.current); mvpLeaveTimerRef.current = null; }
-        if (msg.seat === null) {
-          // Cleared: play the crown's exit, then remove it.
-          setMvp((prev) => (prev ? { ...prev, leaving: true } : null));
-          mvpLeaveTimerRef.current = window.setTimeout(() => {
-            mvpLeaveTimerRef.current = null;
-            setMvp((prev) => (prev?.leaving ? null : prev));
-          }, MVP_LEAVE_MS + 40);
-          break;
-        }
+      case "mvp":
+        if (msg.seat === null) setMvpCrown(null);
         // Seat L3/R3 only exists with six guests (same safety net as cards).
-        const layout: GuestLayout = msg.seat === "L3" || msg.seat === "R3" ? "6" : (msg.layout ?? urlLayout);
-        const seat = msg.seat;
-        // Same guest again (a late-joiner re-send) keeps the existing crown, without replaying its drop.
-        setMvp((prev) => (prev && !prev.leaving && prev.seat === seat && prev.layout === layout ? prev : { seat, layout }));
+        else setMvpCrown(msg.seat, msg.seat === "L3" || msg.seat === "R3" ? "6" : (msg.layout ?? urlLayout));
         break;
-      }
       case "chatToScreen":
         setChatScreenSprite({
           id: nextId(),
@@ -264,12 +250,6 @@ export function OverlayRoute() {
     return () => window.clearTimeout(id);
   }, [send]);
 
-  // The crowned guest's camera, from this set's tiles (with this machine's calibration).
-  const mvpTile = useMemo(
-    () => (mvp ? (r5 ? r5Tiles[mvp.layout] : loadCalibratedTiles(mvp.layout, "classic"))[mvp.seat] : null),
-    [mvp, r5, r5Tiles],
-  );
-
   return (
     <>
       <iframe
@@ -280,9 +260,11 @@ export function OverlayRoute() {
         title="data-channel"
       />
       {samSilenced && (r5 ? <R5SamSilenced tile={samTile} /> : <MutedTileOverlay tile={samTile} variant="host" />)}
-      {mvp && mvpTile && (
-        <MvpCrown key={`${mvp.layout}-${mvp.seat}`} tile={mvpTile} style="pixel-tag" layout={mvp.layout} leaving={mvp.leaving} />
-      )}
+      {mvpCrowns.map((c) => {
+        // The crowned guest's camera, from this set's tiles (with this machine's calibration).
+        const tile = (r5 ? r5Tiles[c.layout] : loadCalibratedTiles(c.layout, "classic"))[c.seat];
+        return tile ? <MvpCrown key={c.id} tile={tile} style="pixel-tag" layout={c.layout} leaving={c.leaving} /> : null;
+      })}
       {playedCards.map((c) => (
         <R5PlayedCard
           key={c.id}
