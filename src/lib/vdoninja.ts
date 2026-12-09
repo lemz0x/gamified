@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { CardId } from "../cards";
 import { EMOJIS, type Emoji } from "../emojis";
-import { SEAT_ORDER, type SeatId, type Tile, type TileMap, type TileSet } from "../coords";
+import { SEAT_ORDER, type GuestLayout, type SeatId, type Tile, type TileMap, type TileSet } from "../coords";
 
 // ── URL builders ────────────────────────────────────────────────────────
 
@@ -268,6 +268,9 @@ export interface CardPlayEvent {
   /** Targeted guest's seat (host can never be targeted; see spec §3.1). */
   targetSeat: SeatId;
   targetLabel: string;
+  /** The sender's guest layout (its `?layout=`). The one Overlay source serves both the 4- and
+   *  6-guest scenes, so it places the played card by this. Absent from older senders. */
+  layout?: GuestLayout;
   ts: number;
 }
 
@@ -368,6 +371,8 @@ export interface ChatToScreenEvent {
   author: string;
   /** The message text to display. Plain text, HTML already stripped. */
   message: string;
+  /** The sender's guest layout; the overlay narrows the card for four guests. Absent from older senders. */
+  layout?: GuestLayout;
   ts: number;
 }
 
@@ -457,6 +462,16 @@ export interface SamCooldownEvent {
   ts: number;
 }
 
+/** Producer crowned a guest MVP (seat), or cleared the crown (null). The overlay draws the crown on that
+ *  guest's camera until the next mvp event. Re-sent on getRoster while a crown is up, for late joiners. */
+export interface MvpEvent {
+  type: "mvp";
+  seat: SeatId | null;
+  /** The producer's guest layout, so the shared overlay finds the right camera. */
+  layout?: GuestLayout;
+  ts: number;
+}
+
 /** Discriminated union of every payload the app sends over the channel. */
 export type EventPayload =
   | EmojiEvent
@@ -477,7 +492,8 @@ export type EventPayload =
   | MicStateEvent
   | SamVoteEvent
   | SamStfuEvent
-  | SamCooldownEvent;
+  | SamCooldownEvent
+  | MvpEvent;
 
 // ── Inbound payload validation ───────────────────────────────────────────
 
@@ -486,7 +502,7 @@ const VALID_TYPES = new Set([
   "calibration", "muteGuest", "unmuteGuest",
   "buzzIn", "buzzOff", "trackerUpdate",
   "chatToScreen", "chatToScreenClear", "guestSelfUnmuted", "micState", "getRoster",
-  "samVote", "samStfu", "samCooldown",
+  "samVote", "samStfu", "samCooldown", "mvp",
 ] as const);
 
 const VALID_SEAT_IDS = new Set<SeatId>(SEAT_ORDER);
@@ -545,6 +561,11 @@ function isValidTileMap(v: unknown): boolean {
   return SEAT_ORDER.every((s) => isValidTile(m[s]));
 }
 
+/** Optional `layout` field: absent, or exactly "4" / "6". */
+function isValidOptionalLayout(v: unknown): boolean {
+  return v === undefined || v === "4" || v === "6";
+}
+
 /** Validate the `from` sender field on emoji and cardPlay events. */
 function isValidSender(v: unknown): v is EventSender {
   if (!v || typeof v !== "object") return false;
@@ -577,6 +598,7 @@ export function validatePayload(raw: unknown): EventPayload | null {
       if (!VALID_CARD_IDS.has(p.cardId as CardId)) return null;
       if (!isValidSeatId(p.targetSeat)) return null;
       if (!isValidSender(p.from)) return null;
+      if (!isValidOptionalLayout(p.layout)) return null;
       break;
     case "muteGuest":
     case "unmuteGuest":
@@ -609,6 +631,10 @@ export function validatePayload(raw: unknown): EventPayload | null {
     case "samCooldown":
       if (typeof p.cooldownEndsAt !== "number") return null;
       break;
+    case "mvp":
+      if (p.seat !== null && !isValidSeatId(p.seat)) return null;
+      if (!isValidOptionalLayout(p.layout)) return null;
+      break;
     case "calibration":
       if (!isValidTileMap(p.tiles)) return null;
       if (p.set !== undefined && p.set !== "classic" && p.set !== "r5") return null;
@@ -625,6 +651,7 @@ export function validatePayload(raw: unknown): EventPayload | null {
     case "chatToScreen":
       if (!isValidDisplayString(p.author, MAX_AUTHOR_LEN)) return null;
       if (!isValidDisplayString(p.message, MAX_MESSAGE_LEN)) return null;
+      if (!isValidOptionalLayout(p.layout)) return null;
       break;
     case "chatToScreenClear":
       // No fields beyond type + ts

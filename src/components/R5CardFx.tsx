@@ -368,6 +368,7 @@ const BH = Math.ceil(CARD_H * Math.cos((ROT * Math.PI) / 180) + CARD_W * Math.si
 const JUMBO_BOTTOM = 655; // jumbotron bezel ends at y 653
 const FREE_LIMIT = { L: 538, R: 1382 }; // topic-area limit, x 540 / 1380
 const JUMBO_LIMIT = { L: 496, R: 1424 }; // jumbotron screen, x 498 / 1422
+const DESK_TOP = 946; // top surface of every r5 desk (obs-pack/geometry.json desk.top_y)
 
 export interface CardPlacement {
   cx: number;
@@ -379,14 +380,16 @@ export interface CardPlacement {
 /**
  * Where the played card sits: centred in the gap on the inner side of the
  * player's camera, between the room frame (6 px outside the picture) and the
- * next obstacle, never over a camera or the topic media. Below the jumbotron
- * the obstacle is the topic-area limit; level with it, the jumbotron screen.
- * Scale is as large as the gap allows (max 1). If that drops below 0.7 on a
- * top-row camera (four-up), the card goes in the band above the camera instead.
+ * next obstacle, never over a camera. Below the jumbotron the obstacle is the
+ * topic-area limit; level with it, the jumbotron screen. Scale is as large as
+ * the gap allows (max 1). Where that gap is too narrow (below 0.7: the
+ * four-guest top row), the card keeps the column and size it has lower down and
+ * overlaps the jumbotron's edge a little: always beside the player's own camera
+ * (Lemz, 2026-12-03; a card above the camera read badly).
  */
 export function placeCard(tile: Tile): CardPlacement {
   const side = tile.x + tile.w / 2 < 960 ? "L" : "R";
-  const right = tile.x + tile.w, bottom = tile.y + tile.h, tcx = tile.x + tile.w / 2, tcy = tile.y + tile.h / 2;
+  const right = tile.x + tile.w, bottom = tile.y + tile.h, tcy = tile.y + tile.h / 2;
   const frameEdge = side === "L" ? right + 6 : tile.x - 6;
   const gapTo = (limit: number) => Math.abs(limit - frameEdge);
   let cx: number, cy: number, s: number;
@@ -396,22 +399,21 @@ export function placeCard(tile: Tile): CardPlacement {
     cy = (JUMBO_BOTTOM + bottom) / 2; s = Math.min(1, gapTo(FREE_LIMIT[side]) / BW); cx = (frameEdge + FREE_LIMIT[side]) / 2;
   } else {
     cy = tcy; s = Math.min(1, gapTo(JUMBO_LIMIT[side]) / BW); cx = (frameEdge + JUMBO_LIMIT[side]) / 2;
-    const band = tile.y - 6;
-    // Only a top-row camera has free space above it; any lower camera has another camera there.
-    if (s < 0.7 && band >= 100 && band <= 200) { s = Math.min(1, (band - 8) / BH); cx = tcx; cy = band / 2 + 2; }
+    if (s < 0.7) { s = Math.min(1, gapTo(FREE_LIMIT[side]) / BW); cx = (frameEdge + FREE_LIMIT[side]) / 2; }
   }
   return { cx, cy, scale: s, rot: side === "L" ? ROT : -ROT };
 }
 
 /**
  * Sam's played card (host plays): standing on the desk just right of his
- * shoulder, beside the plant (Lemz's pick "S5", 2026-11-18). Anchored to Sam's
- * host tile (HOST_TILE 521,498 902x507 puts it at 1245,875), so it follows his
- * calibration. Below the topic area (y > 655) and clear of the bottom-row guest
- * cards in both layouts. The overlay is the top layer, so it sits in front of Sam.
+ * shoulder, beside the plant (Lemz's pick "S5", 2026-11-18). Across, it follows
+ * Sam's host tile (HOST_TILE_R5 493,446 932x524 puts it at x 1241); down, it
+ * stands on the desk top whatever Sam's size, so it never floats when Sam Cam is
+ * moved or rescaled. Below the topic area (y > 655) and clear of the bottom-row
+ * guest cards in both layouts. The overlay is the top layer, so it sits in front of Sam.
  */
 export function placeHostCard(host: Tile): CardPlacement {
-  return { cx: host.x + host.w * 0.8027, cy: host.y + host.h * 0.7436, scale: 1, rot: ROT };
+  return { cx: host.x + host.w * 0.8027, cy: DESK_TOP - CARD_H / 2 + 1, scale: 1, rot: ROT };
 }
 
 /** Stepped (pixel-cornered) rectangle outline for the card's inner frame. */

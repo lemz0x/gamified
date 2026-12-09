@@ -43,9 +43,13 @@ The producer maintains two OBS scene collections ("Gamified" for 6 guests,
 "Gamified (4 guests)" for 4).
 
 - **4-guest scenes carry `?layout=4` baked into ALL wrapper URLs**: guests,
-  host, and the two browser sources for that collection (`/underlay?layout=4`
-  and `/overlay?layout=4`). Since v1.8 the overlay uses the layout to place
-  the played card (r5), so on a 4-guest collection it MUST carry `layout=4`.
+  host, and the underlay browser source for that collection
+  (`/underlay?layout=4`). The overlay is the one exception. When a single
+  Overlay source serves both the 4- and 6-guest scenes, its URL carries no
+  `layout`, because every card play, featured chat and MVP crown carries the
+  sender's layout (since December 2026). A 4-guest collection with its own
+  Overlay source can still carry `layout=4` on it. That value is only read
+  for senders running an older build.
 - **6-guest scenes run plain URLs** (no `layout` param).
 - **NEVER run 4 guests on the 6-guest geometry** (or vice versa). Effects
   paint at the active layout's tile coordinates: 4 guests on the 6-guest
@@ -61,7 +65,7 @@ The producer maintains two OBS scene collections ("Gamified" for 6 guests,
 
 The Nov 2026 set refresh runs from its own scene collection, built from the classic master, so both can sit on one machine and you switch with **Scene Collection**. The classic collection is the fallback.
 
-- **Both browser sources in the r5 collection carry `set=r5`**: `/underlay?set=r5` and `/overlay?set=r5` (plus `layout=4` on both in a 4-guest r5 collection). If only one has it, card plays go silent on stream: the r5 underlay drops the centre announcement, and a classic overlay ignores card plays.
+- **Both browser sources in the r5 collection carry `set=r5`**: `/underlay?set=r5` and `/overlay?set=r5` (plus `layout=4` on the underlay of a 4-guest scene). If only the Underlay has it, card plays go silent on stream: the r5 underlay drops the centre announcement, and a classic overlay ignores card plays. If only the Overlay has it, card plays show twice: the classic centre announcement and the r5 card beside the camera.
 - **Pre-show check:** open the Underlay with `&debug=1` once; the chip shows `set: r5 · layout: 6` (or 4). Remove `debug=1` before the show.
 - The producer panel needs `?set=r5` only to calibrate the r5 tiles; calibration events are tagged with their set, so a classic producer cannot move r5 tiles.
 - Calibration is per machine, per set and layout; the Overlay reads the same saved calibration as the Underlay (same OBS browser profile).
@@ -84,6 +88,24 @@ the overlay, and any wrapped cam sources that point at the site. OBS caches
 URLs in the scene collection; nothing updates them automatically. Miss one
 and that surface keeps rendering the old deploy (or dies when the old origin
 goes away).
+
+## After every release
+
+A merge to `main` does not switch the show over by itself. The new build can
+take a few minutes to go live, and an open tab keeps running the build it
+loaded until it is reloaded. Before the next show:
+
+1. Wait for the Cloudflare Pages build to finish, then confirm the live site
+   serves the new build.
+2. Reload every open surface: the Overlay and Underlay browser sources, the
+   producer dock, the host tab, the chat dock and every guest tab.
+3. Check the show links carry the parameters they need: `layout=4` on a
+   4-guest show and `set=r5` for the round 5 collection.
+
+A surface left on the old build keeps the old behaviour. For the
+layout-on-events change: cards and featured chat from an old wrapper or chat
+dock use the overlay's own URL layout (six-guest when it has none, as in the r5
+collection), and an old overlay ignores the layout on events altogether.
 
 ## Scene JSON is not in the repo (on purpose)
 

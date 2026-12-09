@@ -9,7 +9,7 @@ import React, {
 import { useSearchParams } from "react-router-dom";
 import {
   LAYOUT_SEATS,
-  HOST_TILE_STORAGE_KEY,
+  hostTileStorageKey,
   loadCalibratedTiles,
   loadCalibratedHostTile,
   saveCalibratedTiles,
@@ -163,7 +163,7 @@ export function UnderlayRoute() {
 
   // Sam's host tile — separate override key so per-machine calibration of
   // guest tiles can't clobber the host geometry (and vice versa).
-  const [hostTile, setHostTile] = useState<Tile>(loadCalibratedHostTile);
+  const [hostTile, setHostTile] = useState<Tile>(() => loadCalibratedHostTile(tileSet));
 
   // STFU-on-Sam: SILENCED wash is active on the host tile. The MutedTileOverlay
   // treatment below renders over Sam's 16:9 box for 10s when the vote lands.
@@ -326,7 +326,7 @@ export function UnderlayRoute() {
     // layout's calibration slot (e.g. calibration nudged in a sibling tab).
     const onStorage = (e: StorageEvent) => {
       if (e.key === tilesStorageKey(layout, tileSet)) setTiles(loadCalibratedTiles(layout, tileSet));
-      if (e.key === HOST_TILE_STORAGE_KEY) setHostTile(loadCalibratedHostTile());
+      if (e.key === hostTileStorageKey(tileSet)) setHostTile(loadCalibratedHostTile(tileSet));
     };
     window.addEventListener("storage", onStorage);
     return () => {

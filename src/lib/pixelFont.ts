@@ -3,7 +3,7 @@
  * squares so it stays crisp at any size and needs no font file.
  *
  * Only the characters the card texts use are defined: SHUT THE !@#$ UP!!,
- * WRAP IT UP!, MIC DROP, SILENCED. Unknown characters are skipped.
+ * WRAP IT UP!, MIC DROP, SILENCED, MVP. Unknown characters are skipped.
  * "Bold" doubles every stroke sideways (what makes it read at card size);
  * M, W, N, #, @ and $ have hand-drawn bold forms because doubling would
  * close their gaps. Ported from explorations/round5/cards/v6.js.
@@ -25,6 +25,7 @@ const GLYPHS: Record<string, string[]> = {
   S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
   T: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
   U: ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  V: ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
   W: ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"],
   "!": ["#", "#", "#", "#", "#", ".", "#"],
   "@": [".###.", "#...#", "#.###", "#.#.#", "#.###", "#....", ".###."],

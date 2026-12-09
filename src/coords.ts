@@ -139,28 +139,45 @@ export const TILES_STORAGE_KEY = "gamified.tiles.calibrated.v1";
  */
 export const HOST_TILE: Tile = { x: 521, y: 498, w: 902, h: 507 };
 
-/** localStorage key for the host-tile calibration override. */
+/**
+ * Sam's host-cam tile in the round 5 scene collection (`?set=r5`). Sam Cam was
+ * moved and enlarged there after the r5 release: pos 493,445.5, scale 0.4854
+ * -> 932x524, read from the live collection on 2026-12-03.
+ */
+export const HOST_TILE_R5: Tile = { x: 493, y: 446, w: 932, h: 524 };
+
+/** Sam's default tile for a set (before any calibration override). */
+export function hostTileFor(set: TileSet = "classic"): Tile {
+  return { ...(set === "r5" ? HOST_TILE_R5 : HOST_TILE) };
+}
+
+/** localStorage key for the host-tile calibration override (classic set). */
 export const HOST_TILE_STORAGE_KEY = "gamified.tiles.host.v1";
 
-/** Sam's tile with any per-machine calibration override applied. */
-export function loadCalibratedHostTile(): Tile {
-  if (typeof window === "undefined") return { ...HOST_TILE };
+/** Host-tile override key per set: r5 gets its own slot so a classic override can't move Sam's r5 effects (and vice versa). */
+export function hostTileStorageKey(set: TileSet = "classic"): string {
+  return set === "r5" ? "gamified.tiles.host.r5.v1" : HOST_TILE_STORAGE_KEY;
+}
+
+/** Sam's tile for a set, with any per-machine calibration override applied. */
+export function loadCalibratedHostTile(set: TileSet = "classic"): Tile {
+  if (typeof window === "undefined") return hostTileFor(set);
   try {
-    const raw = window.localStorage.getItem(HOST_TILE_STORAGE_KEY);
-    if (!raw) return { ...HOST_TILE };
+    const raw = window.localStorage.getItem(hostTileStorageKey(set));
+    if (!raw) return hostTileFor(set);
     const parsed = JSON.parse(raw) as Partial<Tile> | null;
     if (parsed && isTile(parsed)) return parsed as Tile;
-    return { ...HOST_TILE };
+    return hostTileFor(set);
   } catch {
-    return { ...HOST_TILE };
+    return hostTileFor(set);
   }
 }
 
 /** Persists a calibration override for the host tile. */
-export function saveCalibratedHostTile(tile: Tile): void {
+export function saveCalibratedHostTile(tile: Tile, set: TileSet = "classic"): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(HOST_TILE_STORAGE_KEY, JSON.stringify(tile));
+    window.localStorage.setItem(hostTileStorageKey(set), JSON.stringify(tile));
   } catch {
     // Quota exceeded or storage disabled — defaults still work.
   }

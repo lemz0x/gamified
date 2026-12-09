@@ -23,12 +23,16 @@ import {
 } from "../coords";
 import type { CardId } from "../cards";
 import { R5PlayedCard, R5SamSilenced, placeCard, placeHostCard, type CardPlacement } from "../components/R5CardFx";
+import { MvpCrown, useMvpCrowns } from "../components/MvpCrown";
 import { MutedTileOverlay } from "../components/MutedTileOverlay";
 
 // ── constants ───────────────────────────────────────────────────────────
 
 /** How long the chat card stays on screen before auto-dismissing. */
 const CHAT_SCREEN_MS = 15_000;
+/** Featured chat card width cap. Four-guest cameras (and their name plates) reach x 412 / 1508, closer in than
+ *  the six-guest ones, so the card is narrower there to keep clear of the bottom plates. */
+export const FEATURED_CHAT_MAX_W: Record<GuestLayout, number> = { "6": 1100, "4": 1040 };
 
 /** Duration of the fade-out animation when a message is cleared early. */
 const CLEAR_FADE_MS = 400;
@@ -54,10 +58,12 @@ const R5_CARD_CAP = 4;
 
 // ── types ──────────────────────────────────────────────────────────────
 
-interface ChatScreenSprite {
+export interface ChatScreenSprite {
   id: string;
   author: string;
   message: string;
+  /** Which guest layout the sender is in; four guests get a narrower card. */
+  layout: GuestLayout;
   /** Timestamp after which the sprite auto-dismisses. */
   expiresAt: number;
   /** When true, a fade-out animation plays before removal. */
@@ -92,10 +98,12 @@ export function OverlayRoute() {
   const [chatScreenSprite, setChatScreenSprite] = useState<ChatScreenSprite | null>(null);
 
   // Round 5 set only (`?set=r5`): the played card beside the player's camera.
-  // There is one Overlay source for both the 4- and 6-guest scenes, so the
-  // layout comes from `?layout=` (default 6), and any event naming seat L3 or
-  // R3 is six-guest by definition. Tiles use the same per-machine calibration
-  // the underlay saves (same OBS browser profile).
+  // There is one Overlay source for both the 4- and 6-guest scenes, so its URL
+  // cannot say which show is on. Each card play carries the sender's layout
+  // (guest links carry `?layout=4` in four-guest shows); `?layout=` here is
+  // only the fallback for older senders, and any event naming seat L3 or R3 is
+  // six-guest by definition. Tiles use the same per-machine calibration the
+  // underlay saves (same OBS browser profile).
   const r5 = resolveTileSet(search.get("set")) === "r5";
   const urlLayout: GuestLayout = resolveLayout(search.get("layout"));
   const [r5Tiles, setR5Tiles] = useState<Record<GuestLayout, TileMap>>(() => ({
@@ -103,13 +111,17 @@ export function OverlayRoute() {
     "4": loadCalibratedTiles("4", "r5"),
   }));
   const [playedCards, setPlayedCards] = useState<readonly PlayedCardSprite[]>([]);
+  // MVP crown (producer panel): which guest wears it, in which layout. Drawn on
+  // that guest's camera until the producer clears it.
+  // A cleared or replaced crown lifts off before it goes (useMvpCrowns).
+  const { crowns: mvpCrowns, crown: setMvpCrown } = useMvpCrowns();
 
   // STFU-on-Sam: SILENCED treatment over Sam's tile. The overlay sits ABOVE
   // Sam Cam in every show scene (unlike the underlay, which is below him —
   // the Sept 30 test showed the underlay wash painting "behind" his cam).
   // Tile read again on every samStfu, so a host calibration saved after this
   // source loaded is used (host calibration is per-machine like guests).
-  const [samTile, setSamTile] = useState(loadCalibratedHostTile);
+  const [samTile, setSamTile] = useState(() => loadCalibratedHostTile(r5 ? "r5" : "classic"));
   const [samSilenced, setSamSilenced] = useState(false);
   const samSilenceTimeoutRef = useRef<number | null>(null);
 
@@ -166,15 +178,16 @@ export function OverlayRoute() {
         // Lemz (producer) has no camera, so his plays show no played card.
         if (!r5 || msg.from.kind === "lemz") break;
         const seat: SeatId | "host" = msg.from.kind === "guest" ? msg.from.seat : "host";
-        // The URL's layout is the truth; an event naming L3 or R3 can only be six-guest (safety net, never 6 -> 4).
+        // The sender's layout is the truth (the URL's for older senders); an event naming L3 or R3 can only be
+        // six-guest (safety net, never 6 -> 4).
         const six = seat === "L3" || seat === "R3" || msg.targetSeat === "L3" || msg.targetSeat === "R3";
         const holdMs = R5_CARD_HOLD_MS[msg.cardId] ?? 4_500;
         const sprite: PlayedCardSprite = {
           id: nextId(),
           cardId: msg.cardId,
           seat,
-          hostAt: seat === "host" ? placeHostCard(loadCalibratedHostTile()) : undefined,
-          layout: six ? "6" : urlLayout,
+          hostAt: seat === "host" ? placeHostCard(loadCalibratedHostTile("r5")) : undefined,
+          layout: six ? "6" : (msg.layout ?? urlLayout),
           holdMs,
           expiresAt: Date.now() + holdMs + R5_CARD_AWAY_MS + 80,
         };
@@ -189,11 +202,17 @@ export function OverlayRoute() {
         if (!r5 || msg.set !== "r5") break;
         window.setTimeout(() => setR5Tiles({ "6": loadCalibratedTiles("6", "r5"), "4": loadCalibratedTiles("4", "r5") }), 300);
         break;
+      case "mvp":
+        if (msg.seat === null) setMvpCrown(null);
+        // Seat L3/R3 only exists with six guests (same safety net as cards).
+        else setMvpCrown(msg.seat, msg.seat === "L3" || msg.seat === "R3" ? "6" : (msg.layout ?? urlLayout));
+        break;
       case "chatToScreen":
         setChatScreenSprite({
           id: nextId(),
           author: msg.author,
           message: msg.message,
+          layout: msg.layout ?? urlLayout,
           expiresAt: Date.now() + CHAT_SCREEN_MS + 80,
         });
         break;
@@ -207,7 +226,7 @@ export function OverlayRoute() {
         // STFU-on-Sam landed: paint SILENCED over Sam for the hard-lock
         // window. Clear any pending timeout so stacked votes (impossible
         // today — cooldown blocks them — but future-proof) extend, not cut.
-        setSamTile(loadCalibratedHostTile());
+        setSamTile(loadCalibratedHostTile(r5 ? "r5" : "classic"));
         setSamSilenced(true);
         if (samSilenceTimeoutRef.current !== null) {
           window.clearTimeout(samSilenceTimeoutRef.current);
@@ -222,7 +241,14 @@ export function OverlayRoute() {
 
   // Hidden VDO.Ninja data-only codirector iframe.
   const overlayUrl = useMemo(() => buildOverlayDataOnlyUrl(), []);
-  const { iframeRef } = useVdoNinja({ onMessage });
+  const { iframeRef, send } = useVdoNinja({ onMessage });
+
+  // On mount (or an OBS refresh), ask the producer for current state, so a crown
+  // that is already up comes back. Same handshake the underlay and wrappers use.
+  useEffect(() => {
+    const id = window.setTimeout(() => send({ type: "getRoster", ts: Date.now() }), 1500);
+    return () => window.clearTimeout(id);
+  }, [send]);
 
   return (
     <>
@@ -234,6 +260,11 @@ export function OverlayRoute() {
         title="data-channel"
       />
       {samSilenced && (r5 ? <R5SamSilenced tile={samTile} /> : <MutedTileOverlay tile={samTile} variant="host" />)}
+      {mvpCrowns.map((c) => {
+        // The crowned guest's camera, from this set's tiles (with this machine's calibration).
+        const tile = (r5 ? r5Tiles[c.layout] : loadCalibratedTiles(c.layout, "classic"))[c.seat];
+        return tile ? <MvpCrown key={c.id} tile={tile} style="pixel-tag" layout={c.layout} leaving={c.leaving} /> : null;
+      })}
       {playedCards.map((c) => (
         <R5PlayedCard
           key={c.id}
@@ -267,7 +298,7 @@ export function OverlayRoute() {
 
 // ── ChatScreenCard ──────────────────────────────────────────────────────
 
-const ChatScreenCard = React.memo(function ChatScreenCard({ sprite }: { sprite: ChatScreenSprite }) {
+export const ChatScreenCard = React.memo(function ChatScreenCard({ sprite, maxWidth }: { sprite: ChatScreenSprite; maxWidth?: number }) {
   // Grapheme-aware truncation (300 grapheme safety cap).
   const graphemes = Array.from(sprite.message);
   const display = graphemes.length > 300
@@ -281,7 +312,7 @@ const ChatScreenCard = React.memo(function ChatScreenCard({ sprite }: { sprite: 
         style={glowWrapStyle}
       >
         <div className="glow-ring" style={glowRingStyle} />
-        <div style={chatCardStyle}>
+        <div style={{ ...chatCardStyle, maxWidth: maxWidth ?? FEATURED_CHAT_MAX_W[sprite.layout] }}>
           <div style={logoLeftStyle}>
             <img
               src="/gamified-logo-left.png"
@@ -356,7 +387,6 @@ const chatCardStyle: CSSProperties = {
   padding: "14px 20px",
   borderRadius: 16,
   background: "rgba(6,4,12,0.97)",
-  maxWidth: 1100,
   border: "1.5px solid transparent",
   boxShadow: "0 4px 24px rgba(0,0,0,0.8), 0 0 80px rgba(0,0,0,0.5)",
 };
