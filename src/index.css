@@ -394,6 +394,9 @@ body.overlay-route #root {
 @keyframes r5Flash { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes r5CardSlap { 0% { opacity: 0; transform: translateY(-26px) scale(1.5) rotate(calc(var(--rot) - 12deg)); } 60% { opacity: 1; transform: translateY(0) scale(.96) rotate(var(--rot)); } 100% { opacity: 1; transform: translateY(0) scale(1) rotate(var(--rot)); } }
 @keyframes r5CardAway { from { opacity: 1; transform: rotate(var(--rot)); } to { opacity: 0; transform: translateY(24px) rotate(calc(var(--rot) + 10deg)) scale(.9); } }
+/* Lemz's lizard pops up from below the frame, then slides back down (LemzPlay.tsx). */
+@keyframes lemzUp { from { transform: translateY(var(--lemz-drop)); } to { transform: translateY(0); } }
+@keyframes lemzDown { from { transform: translateY(0); } to { transform: translateY(var(--lemz-drop)); } }
 @keyframes r5Sheen { from { transform: translateX(-150px) rotate(18deg); } to { transform: translateX(170px) rotate(18deg); } }
 @keyframes r5TapeIn { 0% { opacity: 0; transform: rotate(var(--r)) scale(1.25); } 60% { opacity: 1; transform: rotate(var(--r)) scale(.98); } 100% { opacity: 1; transform: rotate(var(--r)) scale(1); } }
 @keyframes r5PressDown { from { transform: translateY(0); } to { transform: translateY(4px); } }

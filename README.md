@@ -20,7 +20,8 @@ for version history.
   (it must sit above the Sam Cam source in OBS z-order for the wash to be
   visible)
 - **Producer panel** (`/producer`): dockable OBS panel for roster, mute
-  controls, buzz board, card resets, STFU on Sam voting, host tracker,
+  controls, buzz board, Lemz cards (MIC DROP / WRAP IT UP on anyone, plus
+  the STFU-on-Sam vote), card resets, panelist answers, MVP crown,
   activity feed, and calibration
 
 No backend server. Real-time events ride VDO.Ninja's existing P2P data channels.
@@ -48,7 +49,7 @@ npm run typecheck  # tsc only, no bundle
 | `/play` | Guest/host/editor wrapper: VDO.Ninja iframe + cards + emoji + chat + buzz + mute |
 | `/underlay` | OBS browser source (beneath camera layers): emoji floats, card animations, STFU overlays, mute indicators, calibration |
 | `/overlay` | OBS browser source (top layer): chat-to-screen card, Sam's SILENCED wash (STFU-on-Sam), the MVP crown |
-| `/producer` | Dockable producer panel: roster, mute controls, buzz board, reset cards, STFU on Sam, host tracker, activity feed, calibration |
+| `/producer` | Dockable producer panel: roster, mute controls, buzz board, Lemz cards (incl. STFU on Sam vote), reset cards, panelist answers, MVP, activity feed, calibration |
 | `/chat` | Standalone chat UI |
 | `/editorchat` | Chat-only route for editor (default label "Phil") |
 | `/preview` | Design preview for `npm run dev` only (r5 room with the real overlay components); it is left out of production builds |
@@ -184,8 +185,8 @@ The panel ships eight sections:
 2. **Mute controls**: mute/unmute individual guests plus mute-all/unmute-all
 3. **Buzz board**: buzzer controls for each seat. Click a buzzing seat to clear it (useful when a guest's tab crashes mid-buzz).
 4. **Reset cards**: clears per-card use counters across all wrappers
-5. **STFU on Sam**: producer's vote button plus live tally (see [`docs/stfu-on-sam.md`](./docs/stfu-on-sam.md))
-6. **Host tracker**: per-seat text inputs, send to host display via P2P
+5. **Lemz cards**: MIC DROP and WRAP IT UP on any guest or Sam (no limits; Lemz's lizard plays them on stream), plus the STFU-on-Sam vote button and live tally (see [`docs/stfu-on-sam.md`](./docs/stfu-on-sam.md))
+6. **Panelist answers** (the host tracker): per-seat text inputs, send to host display via P2P
 7. **Activity feed**: last 20 events on the data channel
 8. **Calibration**: enable coordinate editors, adjust X/Y/W/H per tile, broadcasts live to underlay
 

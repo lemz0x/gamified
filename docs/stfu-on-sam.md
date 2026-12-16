@@ -75,7 +75,7 @@ interface SamStfuEvent {
 | Host wrapper (`/play?role=host`) | Silently counts votes. **Sole threshold evaluator + committer** (audit #3): on threshold it hard-mutes its own iframe + circuit breaker 10s and emits the one `samStfu`. **Zero UI feedback** — no toast, no badge, no SFX on host side. |
 | Producer panel (`/producer`) | Lemz's vote button (identical rules: reserves nothing since producer has no cards, but counts toward threshold). Live tally display. |
 | Underlay (`/underlay`) | On `samStfu`: SILENCED wash on non-voter guest tiles (per-seat expiry). Also paints a below-camera copy of Sam's wash, but since `fa3d560` the *visible* SILENCED treatment on Sam paints on `/overlay`, which sits above Sam Cam in OBS z-order. Underlay copy alone is hidden behind his camera. |
-| Overlay (`/overlay`) | On `samStfu`: paints Sam's SILENCED wash (elliptical variant, `e3001e1`) over his cam for the 10s hard-lock window. Requires the `/overlay` browser source to sit ABOVE Sam Cam in the OBS source stack. |
+| Overlay (`/overlay`) | On `samStfu`: paints Sam's SILENCED wash (elliptical variant, `e3001e1`) over his cam for the 10s hard-lock window. Requires the `/overlay` browser source to sit ABOVE Sam Cam in the OBS source stack. Round 5 (Dec 16 2026): the STFU slam on Sam (same text as the guests' STFU, red flash fading inside his frame), each guest voter's STFU card beside their camera, all at once when the vote lands, plus Lemz's lizard if he voted; the underlay's centre announce is classic-set only. |
 | Sam's screen | Nothing. Ever. |
 
 ## Show link format (producer keeps these in the Google doc — no generator UI)

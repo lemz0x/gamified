@@ -18,6 +18,7 @@ import {
   useVdoNinja,
   SAM_VOTE_WINDOW_MS,
   samVoteThreshold,
+  type CardTarget,
   type EventPayload,
   type EventSender,
   type SamStfuEvent,
@@ -261,6 +262,10 @@ interface PlaySurfaceProps {
 
 function PlaySurface({ identity, push, seats }: PlaySurfaceProps) {
   const [roster, setRoster] = useState<Record<SeatId, string>>(loadRoster);
+  // Sam's name for the "play on Sam" target (producer roster; cached per browser).
+  const [hostName, setHostName] = useState<string>(() => {
+    try { return window.localStorage.getItem("gamified.hostName.v1") || "Sam"; } catch { return "Sam"; }
+  });
   const [tracker, setTracker] = useState<{
     title: string;
     answers: Record<SeatId, string>;
@@ -662,6 +667,8 @@ function PlaySurface({ identity, push, seats }: PlaySurfaceProps) {
           voters: next,
           // Host's clock is the cooldown authority — receivers sync to it.
           cooldownEndsAt: Date.now() + SAM_STFU_COOLDOWN_MS,
+          // So the overlay puts the voters' STFU cards beside the right cameras.
+          layout: layoutRef.current,
           ts: Date.now(),
         });
         samStartCooldown(SAM_STFU_COOLDOWN_MS);
@@ -761,6 +768,7 @@ function PlaySurface({ identity, push, seats }: PlaySurfaceProps) {
           // roster state, not localStorage.
           if (msg.hostName !== undefined) {
             try { window.localStorage.setItem("gamified.hostName.v1", msg.hostName); } catch {}
+            if (msg.hostName) setHostName(msg.hostName);
           }
           // Push the guest's or host's roster name into VDO.Ninja as their
           // label. This keeps chat labels in sync with producer-set names, so
@@ -1183,7 +1191,7 @@ function PlaySurface({ identity, push, seats }: PlaySurfaceProps) {
   );
 
   const playCard = useCallback(
-    (card: Card, target: { seat: SeatId; label: string }) => {
+    (card: Card, target: { seat: CardTarget; label: string }) => {
       send({
         type: "cardPlay",
         from:
@@ -1215,14 +1223,20 @@ function PlaySurface({ identity, push, seats }: PlaySurfaceProps) {
   );
 
   // Build the target list — every seat in this layout except the local
-  // guest. Host and editor are never card-targetable per spec §3.1 (and
-  // editor was added in v1.2 with the same crew exclusion). When the local
-  // user is host or editor, no seat is theirs, so all layout seats appear.
+  // guest. When the local user is host or editor, no seat is theirs, so all
+  // layout seats appear. Guests can also play WRAP IT UP and MIC DROP on Sam
+  // (Lemz, 2026-12-16: he plays along like a panelist); STFU on Sam stays the
+  // vote. The editor is never a target.
   const targets = useMemo(() => {
     return seats
       .filter((s) => identity.kind !== "guest" || s !== identity.seat)
-      .map((s) => ({ seat: s, label: roster[s] }));
+      .map((s): { seat: CardTarget; label: string } => ({ seat: s, label: roster[s] }));
   }, [identity, roster, seats]);
+  const targetsFor = useCallback(
+    (card: Card) =>
+      identity.kind === "guest" && card.id !== "stfu" ? [...targets, { seat: "host" as const, label: hostName }] : targets,
+    [identity, targets, hostName],
+  );
 
   // Tracker grid rows: pair left/right seats by row position
   // (L1+R1, L2+R2, [L3+R3]) — 4-guest shows get a 2-row grid.
@@ -1450,7 +1464,7 @@ function PlaySurface({ identity, push, seats }: PlaySurfaceProps) {
       {activeCard && (
         <TargetPickerModal
           card={activeCard}
-          targets={targets}
+          targets={targetsFor(activeCard)}
           onPick={(target) => playCard(activeCard, target)}
           onClose={() => setActiveCard(null)}
         />
@@ -2084,8 +2098,8 @@ function ChatPanel({ messages, onSend, onFeature, onClearScreen, silenced }: Cha
 
 interface TargetPickerModalProps {
   card: Card;
-  targets: ReadonlyArray<{ seat: SeatId; label: string }>;
-  onPick: (target: { seat: SeatId; label: string }) => void;
+  targets: ReadonlyArray<{ seat: CardTarget; label: string }>;
+  onPick: (target: { seat: CardTarget; label: string }) => void;
   onClose: () => void;
 }
 

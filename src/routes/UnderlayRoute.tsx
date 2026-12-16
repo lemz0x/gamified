@@ -416,7 +416,10 @@ export function UnderlayRoute() {
           break;
         case "cardPlay":
           // r5: the mic falls and its text slams in 300 ms late, so keep the sprite a little longer.
-          enqueueCard({ id: nextId(), cardId: msg.cardId, targetSeat: msg.targetSeat, expiresAt: Date.now() + CARD_ANIM_MS + (r5 ? 400 : 80) });
+          // A card on Sam paints on /overlay (this layer is beneath his camera), not here.
+          if (msg.targetSeat !== "host") {
+            enqueueCard({ id: nextId(), cardId: msg.cardId, targetSeat: msg.targetSeat, expiresAt: Date.now() + CARD_ANIM_MS + (r5 ? 400 : 80) });
+          }
           // Source aura: show gold glow on the card-player's tile (guests only; host has no tile)
           if (msg.from.kind === "guest") {
             enqueueSourceAura({ id: nextId(), sourceSeat: msg.from.seat, expiresAt: Date.now() + SOURCE_AURA_MS + 80 });
@@ -519,32 +522,36 @@ export function UnderlayRoute() {
           // landing mid-window can no longer have its wash wiped early by
           // this timer, and vice versa.
           armStfuWash(nonVoterSeats, 10_000);
-          // Same announce treatment as a normal card play: "NAMES played
-          // STFU on Sam". Voters listed left-to-right, LEMZ name-dropped
-          // when he's part of the mutiny.
-          const nameOf = (v: string) =>
-            v === "lemz" ? "LEMZ" : rosterRef.current[v as SeatId] || v;
-          const names = msg.voters.map(nameOf);
-          // "A, B & C" — comma-join all but the last, ampersand on the last.
-          const voterNames =
-            names.length <= 1
-              ? names.join("")
-              : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
-          const announceId = nextId();
-          setCardAnnounce({
-            id: announceId,
-            cardId: "stfu",
-            fromName: voterNames,
-            fromNameIsList: true,
-            cardSlug: "STFU",
-            text2: `on ${hostNameRef.current}`,
-            color: CARD_COLORS.stfu,
-          });
-          window.setTimeout(() => {
-            setCardAnnounce((prev: CardAnnounce | null) =>
-              prev?.id === announceId ? null : prev,
-            );
-          }, CARD_ANNOUNCE_MS);
+          // Classic set: the centre announce, "NAMES played STFU on Sam". r5 has no centre text (Lemz,
+          // 2026-12-16): /overlay shows each voter's STFU card beside their camera instead.
+          if (!r5) {
+            // Same announce treatment as a normal card play: "NAMES played
+            // STFU on Sam". Voters listed left-to-right, LEMZ name-dropped
+            // when he's part of the mutiny.
+            const nameOf = (v: string) =>
+              v === "lemz" ? "LEMZ" : rosterRef.current[v as SeatId] || v;
+            const names = msg.voters.map(nameOf);
+            // "A, B & C" — comma-join all but the last, ampersand on the last.
+            const voterNames =
+              names.length <= 1
+                ? names.join("")
+                : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
+            const announceId = nextId();
+            setCardAnnounce({
+              id: announceId,
+              cardId: "stfu",
+              fromName: voterNames,
+              fromNameIsList: true,
+              cardSlug: "STFU",
+              text2: `on ${hostNameRef.current}`,
+              color: CARD_COLORS.stfu,
+            });
+            window.setTimeout(() => {
+              setCardAnnounce((prev: CardAnnounce | null) =>
+                prev?.id === announceId ? null : prev,
+              );
+            }, CARD_ANNOUNCE_MS);
+          }
           if (samSilenceTimeoutRef.current !== null) {
             window.clearTimeout(samSilenceTimeoutRef.current);
           }
@@ -675,7 +682,8 @@ function fireCardAnnounce(
       : msg.from.kind === "lemz"
         ? "LEMZ"
         : roster[msg.from.seat] || msg.from.label || "?";
-  const targetName = roster[msg.targetSeat] || msg.targetLabel || msg.targetSeat;
+  const targetName =
+    msg.targetSeat === "host" ? hostName || msg.targetLabel : roster[msg.targetSeat] || msg.targetLabel || msg.targetSeat;
   const id = nextId();
   setAnnounce({
     id,

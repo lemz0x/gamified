@@ -11,9 +11,12 @@ import {
   type Tile,
 } from "../coords";
 import type { CardId } from "../cards";
-import { R5PlayedCard, R5SamSilenced, R5SourceAura, placeCard, placeHostCard } from "../components/R5CardFx";
+import { R5PlayedCard, R5SamCardFx, R5SamSilenced, R5SamStfuFx, R5SourceAura, SAM_STFU_SHAKE, placeCard } from "../components/R5CardFx";
+import { LemzCardsPanel } from "../components/LemzCardsPanel";
+import { samVoteThreshold } from "../lib/vdoninja";
 import { CROWN_STYLES, MvpCrown, useMvpCrowns, type CrownStyle } from "../components/MvpCrown";
 import { MvpPanel } from "../components/MvpPanel";
+import { LEMZ_SPOT, LemzCardPlay, lemzPlayTotalMs } from "../components/LemzPlay";
 import { ChatScreenCard, FEATURED_CHAT_MAX_W } from "./OverlayRoute";
 
 /**
@@ -66,8 +69,12 @@ export function PreviewRoute() {
     }, { replace: true });
 
   const layout: GuestLayout = q.get("layout") === "6" ? "6" : "4";
-  const tod = (["day", "dusk", "night"] as const).find((t) => t === q.get("tod")) ?? "day";
-  const view = (["cards", "crown", "chat", "sam"] as const).find((v) => v === q.get("view")) ?? "cards";
+  // "live" = the current OBS scene (Gamified_new, 2026-12-16): dusk room plate + B15 banner, smoked oak bronze
+  // desk at night. Lemz prefers that desk, so it's the default.
+  const light = (["live", "day", "dusk", "night"] as const).find((t) => t === q.get("tod")) ?? "live";
+  const tod = light === "live" ? "dusk" : light;
+  const deskFile = light === "live" ? "desk_smoked_oak_bronze_ring_night" : `desk_walnut_ring_${tod}`;
+  const view = (["cards", "crown", "chat", "sam", "lemz"] as const).find((v) => v === q.get("view")) ?? "cards";
   const showUi = q.get("ui") !== "0";
   const A = (q.get("assets") ?? "http://127.0.0.1:8781/").replace(/\/?$/, "/");
   const pack = `${A}round5/obs-pack/`;
@@ -85,6 +92,28 @@ export function PreviewRoute() {
   // samtile=old: where the app put Sam's effects before this branch (the classic HOST_TILE)
   const samOld = q.get("samtile") === "old";
   const samTile = samOld ? HOST_TILE : HOST_TILE_R5;
+  // Lemz's lizard (view=lemz): his card, the spot, and whether it's the STFU-on-Sam result with two guest voters.
+  const lemzCard = (["wrapitup", "micdrop"] as const).find((c) => c === q.get("lcard")) ?? "micdrop";
+  // Who Lemz played it on (the real producer panel under the stage): a seat, or "host" for Sam.
+  const lemzTarget = q.get("ltarget") ?? "L1";
+  // Sam view: what's on Sam (the STFU vote result, or a guest's WRAP IT UP / MIC DROP).
+  const onSam = (["stfu", "wrapitup", "micdrop"] as const).find((c) => c === q.get("onsam")) ?? "stfu";
+  const lemzScene = q.get("lscene") === "samstfu" ? "samstfu" : "play";
+  // STFU on Sam: whether the slam jolts (sshake=0/1; default is what the overlay ships).
+  const samShake = q.get("sshake") === null ? SAM_STFU_SHAKE : q.get("sshake") === "1";
+  const num = (k: string, d: number) => (Number.isFinite(Number(q.get(k))) && q.get(k) !== null ? Number(q.get(k)) : d);
+  const lemzSpot = { x: num("lx", LEMZ_SPOT.x), h: num("lh", LEMZ_SPOT.h), card: num("lc", LEMZ_SPOT.card) };
+  const lemzHold = lemzScene === "samstfu" ? 10_000 : 4_500;
+  const voterSeats = playSeats.slice(0, 2);
+  // Sam view: a vote that just reaches the threshold with guests only (2 of 4, 3 of 6), filled from the shown seats.
+  const samVoters = [...playSeats, ...seats.filter((s) => !playSeats.includes(s))].slice(0, samVoteThreshold(layout));
+  // Loop the lizard so it can be watched without pressing Replay.
+  const [loop, setLoop] = useState(true);
+  useEffect(() => {
+    if (view !== "lemz" || !loop) return;
+    const id = window.setInterval(() => setNonce((n) => n + 1), lemzPlayTotalMs(lemzHold) + 1200);
+    return () => window.clearInterval(id);
+  }, [view, loop, lemzHold]);
 
   // Crown on/off, driven by the real producer MVP panel below the stage: the same crown state as the overlay,
   // so clearing or switching guests plays the old crown's exit.
@@ -131,9 +160,9 @@ export function PreviewRoute() {
         <div style={bar}>
           <Row>
             <Group label="Show">
-              {(["cards", "crown", "chat", "sam"] as const).map((v) => (
+              {(["cards", "crown", "chat", "sam", "lemz"] as const).map((v) => (
                 <Btn key={v} on={view === v} onClick={() => { set({ view: v }); replay(); }}>
-                  {{ cards: "Played cards", crown: "MVP crown", chat: "Featured chat", sam: "Sam" }[v]}
+                  {{ cards: "Played cards", crown: "MVP crown", chat: "Featured chat", sam: "Sam", lemz: "Lemz plays" }[v]}
                 </Btn>
               ))}
             </Group>
@@ -143,8 +172,8 @@ export function PreviewRoute() {
               ))}
             </Group>
             <Group label="Light">
-              {(["day", "dusk", "night"] as const).map((t) => (
-                <Btn key={t} on={tod === t} onClick={() => set({ tod: t })}>{t}</Btn>
+              {(["live", "day", "dusk", "night"] as const).map((t) => (
+                <Btn key={t} on={light === t} onClick={() => set({ tod: t })}>{t === "live" ? "live OBS scene" : t}</Btn>
               ))}
             </Group>
             <Btn on={false} onClick={replay} accent>Replay animation</Btn>
@@ -196,10 +225,45 @@ export function PreviewRoute() {
                 </Group>
               </>
             )}
+            {view === "lemz" && (
+              <>
+                <Group label="Scene">
+                  <Btn on={lemzScene === "play"} onClick={() => { set({ lscene: "play" }); replay(); }}>Lemz plays a card</Btn>
+                  <Btn on={lemzScene === "samstfu"} onClick={() => { set({ lscene: "samstfu" }); replay(); }}>STFU on Sam lands (Lemz + 2 voters)</Btn>
+                </Group>
+                {lemzScene === "play" && (
+                  <Group label="Card">
+                    {(["micdrop", "wrapitup"] as const).map((c) => (
+                      <Btn key={c} on={lemzCard === c} onClick={() => { set({ lcard: c }); replay(); }}>{CARD_LABEL[c]}</Btn>
+                    ))}
+                  </Group>
+                )}
+                <Group label={`Lizard size ${lemzSpot.h}`}>
+                  <input type="range" min={140} max={320} step={5} value={lemzSpot.h} onChange={(e) => { set({ lh: e.target.value }); }} style={{ width: 110, accentColor: "#22e2ff" }} />
+                </Group>
+                <Group label={`Card size ${Math.round(lemzSpot.card * 100)}%`}>
+                  <input type="range" min={0.5} max={1} step={0.05} value={lemzSpot.card} onChange={(e) => { set({ lc: e.target.value }); }} style={{ width: 110, accentColor: "#22e2ff" }} />
+                </Group>
+                <Group label={`Across ${lemzSpot.x}`}>
+                  <input type="range" min={430} max={700} step={5} value={lemzSpot.x} onChange={(e) => { set({ lx: e.target.value }); }} style={{ width: 110, accentColor: "#22e2ff" }} />
+                </Group>
+                <Btn on={false} onClick={() => set({ lx: null, lh: null, lc: null })}>Reset spot</Btn>
+                <Btn on={loop} onClick={() => setLoop((v) => !v)}>Loop</Btn>
+              </>
+            )}
             {view === "sam" && (
-              <Group label="Sam's effects (STFU on Sam + his played card)">
-                <Btn on={samOld} onClick={() => { set({ samtile: "old" }); replay(); }}>Before (old spot)</Btn>
-                <Btn on={!samOld} onClick={() => { set({ samtile: "new" }); replay(); }}>After (his live spot)</Btn>
+              <Group label="On Sam">
+                {(["stfu", "wrapitup", "micdrop"] as const).map((c) => (
+                  <Btn key={c} on={onSam === c} onClick={() => { set({ onsam: c }); replay(); }}>
+                    {c === "stfu" ? `STFU vote lands (${samVoteThreshold(layout)} voters)` : `${CARD_LABEL[c]} from a guest`}
+                  </Btn>
+                ))}
+              </Group>
+            )}
+            {((view === "sam" && onSam === "stfu") || (view === "lemz" && lemzScene === "samstfu")) && (
+              <Group label="STFU slam on Sam">
+                <Btn on={samShake} onClick={() => { set({ sshake: "1" }); replay(); }}>Shake</Btn>
+                <Btn on={!samShake} onClick={() => { set({ sshake: "0" }); replay(); }}>No shake</Btn>
               </Group>
             )}
           </Row>
@@ -219,9 +283,12 @@ export function PreviewRoute() {
           <div key={`u${nonce}`}>{view === "cards" && playSeats.map((s) => <R5SourceAura key={s} tile={tiles[s]} />)}</div>
           {/* room plate with the camera holes */}
           <img src={`${pack}plate_${layout === "4" ? "four" : "six"}_${tod}.png`} alt="" style={{ position: "absolute", left: 0, top: 0, width: 1920, height: 1080 }} />
+          {light === "live" && (
+            <img src={`${pack}banners/banner_B15_${layout === "4" ? "four" : "six"}_dusk.png`} alt="" style={{ position: "absolute", left: 0, top: 0, width: 1920, height: 1080 }} />
+          )}
           {/* Sam (live position) and the desk */}
           <img src={`${A}round5/room/layers/sam_feed_${tod}.png`} alt="" style={{ position: "absolute", ...box(HOST_TILE_R5) }} />
-          <img src={`${pack}desk_walnut_ring_${tod}.png`} alt="" style={{ position: "absolute", left: 0, top: 0, width: 1920, height: 1080 }} />
+          <img src={`${pack}${deskFile}.png`} alt="" style={{ position: "absolute", left: 0, top: 0, width: 1920, height: 1080 }} />
           {/* name plates */}
           <iframe
             title="names"
@@ -241,10 +308,25 @@ export function PreviewRoute() {
                 <ChatScreenCard sprite={{ id: "p", author: "ChatterName", message: CHAT_TEXT[msg], layout, expiresAt: Infinity }} maxWidth={chatW} />
               </div>
             )}
-            {view === "sam" && (
+            {view === "lemz" && lemzScene === "samstfu" && (
+              <>
+                <R5SamSilenced tile={HOST_TILE_R5} />
+                <R5SamStfuFx tile={HOST_TILE_R5} shake={samShake} />
+                {voterSeats.map((s) => <R5PlayedCard key={s} card="stfu" at={placeCard(tiles[s])} holdMs={lemzHold} />)}
+              </>
+            )}
+            {view === "lemz" && (
+              <>
+                <LemzCardPlay card={lemzScene === "samstfu" ? "stfu" : lemzCard} holdMs={lemzHold} spot={lemzSpot} />
+                {lemzScene === "play" && lemzTarget === "host" && <R5SamCardFx card={lemzCard} tile={HOST_TILE_R5} />}
+              </>
+            )}
+            {view === "sam" && onSam !== "stfu" && <R5SamCardFx card={onSam} tile={samTile} />}
+            {view === "sam" && onSam === "stfu" && (
               <>
                 <R5SamSilenced tile={samTile} />
-                <R5PlayedCard card="micdrop" at={placeHostCard(samTile)} holdMs={600_000} />
+                <R5SamStfuFx tile={samTile} shake={samShake} />
+                {samVoters.map((s) => <R5PlayedCard key={s} card="stfu" at={placeCard(tiles[s])} holdMs={10_000} />)}
               </>
             )}
           </div>
@@ -260,6 +342,20 @@ export function PreviewRoute() {
             ))}
         </div>
       </div>
+
+      {showUi && view === "lemz" && (
+        <div style={{ maxWidth: 760, margin: "14px auto 24px", padding: "12px 16px", background: "#0e0e16", border: "1px solid #1f1f30", borderRadius: 8 }}>
+          <div style={{ fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: "#ffd700", marginBottom: 8 }}>
+            Producer panel · Lemz cards (the real panel section)
+          </div>
+          <LemzCardsPanel
+            seats={seats}
+            roster={Object.fromEntries(seats.map((s) => [s, nameOf(s)]))}
+            hostName="Sam"
+            onPlay={(c, t) => { set({ lscene: "play", lcard: c, ltarget: t.seat }); replay(); }}
+          />
+        </div>
+      )}
 
       {showUi && view === "crown" && (
         <div style={{ maxWidth: 640, margin: "14px auto 24px", padding: "12px 16px", background: "#0e0e16", border: "1px solid #1f1f30", borderRadius: 8 }}>

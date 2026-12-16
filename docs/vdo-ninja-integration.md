@@ -176,7 +176,7 @@ here: chat rides VDO.Ninja's websocket, not the P2P data channel
 | Event | Direction | Purpose |
 |-------|-----------|---------|
 | `emoji` | any → all | Emoji reaction; renders a float over the sender's tile |
-| `cardPlay` | guest/host → all | Card played (STFU, MIC DROP, WRAP IT UP) on a target seat. Carries the sender's optional `layout`, so one Overlay source can serve both layouts (December 2026) |
+| `cardPlay` | guest/host/producer → all | Card played (STFU, MIC DROP, WRAP IT UP) on a target seat, or on Sam (`targetSeat: "host"`, WRAP IT UP and MIC DROP only, December 2026). Carries the sender's optional `layout`, so one Overlay source can serve both layouts (December 2026). From the producer (`from.kind: "lemz"`) it shows Lemz's lizard on the r5 overlay |
 | `rosterUpdate` | producer → all | Full roster name map + host name broadcast |
 | `cardReset` | producer → all | Reset card counters; epoch-based, idempotent, survives wrapper refresh |
 | `getResetEpoch` | wrapper → producer | Late-joiner handshake: ask for the current reset epoch |
@@ -192,7 +192,7 @@ here: chat rides VDO.Ninja's websocket, not the P2P data channel
 | `guestSelfUnmuted` | guest → host/producer | Advisory: guest self-unmuted; underlay clears this seat's "host"/"muteall" reasons |
 | `micState` | guest → host/producer | Display-only mic state (LIVE / SELF-MUTED) for panels; suppressed during force mutes |
 | `samVote` | guest/producer → all | STFU-on-Sam vote cast into the current window |
-| `samStfu` | host → all | STFU-on-Sam landed: area-mute non-voters + host, paint SILENCED washes, burn voter cards |
+| `samStfu` | host → all | STFU-on-Sam landed: area-mute non-voters + host, paint SILENCED washes, burn voter cards. Carries the host's optional `layout`; the r5 overlay plays the STFU slam on Sam and shows each guest voter's STFU card beside their camera (and Lemz's lizard if he voted) instead of a centre announce |
 | `samCooldown` | host → all | Vote window expired without threshold; receivers sync cooldown to `cooldownEndsAt` |
 | `mvp` | producer → all | MVP crown (December 2026). `seat` names the guest to crown, `null` clears it. A cleared or replaced crown lifts off before it goes. The overlay paints it; the producer dock mirrors it. Carries the producer's optional `layout` |
 
