@@ -22,12 +22,14 @@ import {
   type TileMap,
 } from "../coords";
 import { MvpPanel } from "../components/MvpPanel";
+import { LemzCardsPanel } from "../components/LemzCardsPanel";
 import { BuzzPanel, useBuzzState } from "../components/BuzzPanel";
 import {
   buildOverlayDataOnlyUrl,
   useVdoNinja,
   SAM_VOTE_WINDOW_MS,
   samVoteThreshold,
+  type CardTarget,
   type EventPayload,
 } from "../lib/vdoninja";
 import {
@@ -202,7 +204,7 @@ function formatEvent(
         msg.from.kind,
         msg.from.kind === "guest" ? msg.from.seat : undefined,
         msg.from.kind === "host" ? msg.from.label : undefined,
-      )} played ${cardLabel(msg.cardId)} on ${roster[msg.targetSeat] || msg.targetLabel}`;
+      )} played ${cardLabel(msg.cardId)} on ${msg.targetSeat === "host" ? msg.targetLabel : roster[msg.targetSeat] || msg.targetLabel}`;
     case "rosterUpdate":
       return "Roster updated";
     case "cardReset":
@@ -611,6 +613,20 @@ function ProducerPanel() {
   // the cooldown (success OR timeout) gates Lemz's button.
   const [samCooldownEndsAt, setSamCooldownEndsAt] = useState<number | null>(null);
   const samThreshold = samVoteThreshold(layout);
+  // Lemz plays a card (2026-12-16): no limits, any guest or Sam. On stream his lizard pops up at the desk
+  // front with the card (/overlay, r5). VDO.Ninja doesn't echo, so the sound and the feed line are local.
+  const lemzPlayCard = useCallback(
+    (cardId: CardId, target: { seat: CardTarget; label: string }) => {
+      const ts = Date.now();
+      send({ type: "cardPlay", from: { kind: "lemz" }, cardId, targetSeat: target.seat, targetLabel: target.label, layout, ts });
+      playCardSfx(cardId);
+      setFeed((prev) =>
+        [{ id: `f${feedIdRef.current++}`, ts, text: `LEMZ played ${cardLabel(cardId)} on ${target.label}` }, ...prev].slice(0, FEED_CAP),
+      );
+    },
+    [send, layout],
+  );
+
   const lemzVote = useCallback(() => {
     if (samCooldownEndsAt !== null) return; // cooldown active — no voting
     const windowId = samWindowId ?? Date.now();
@@ -865,21 +881,9 @@ function ProducerPanel() {
         />
       </Section>
 
-      <Section title="Reset cards">
-        <div style={styles.row}>
-          <ConfirmButton
-            label="Reset all cards"
-            confirmLabel="Click again to confirm"
-            onConfirm={fireResetCards}
-            style={{ ...styles.primaryButton, background: NEON.red, color: "#fff" }}
-          />
-          <span style={styles.hint}>
-            Zeroes per-guest counters and re-enables both card buttons in every wrapper.
-          </span>
-        </div>
-      </Section>
-
-      <Section title="STFU on Sam">
+      <Section title="Lemz cards">
+        <LemzCardsPanel seats={seats} roster={roster} hostName={hostName} onPlay={lemzPlayCard} />
+        <div style={{ ...styles.hint, margin: "12px 0 6px", color: NEON.red, fontWeight: 800, letterSpacing: 1.4 }}>STFU ON SAM (VOTE)</div>
         <div style={{ ...styles.row, flexWrap: "wrap", gap: 8 }}>
           <button
             type="button"
@@ -908,11 +912,21 @@ function ProducerPanel() {
         </div>
       </Section>
 
-      <Section title="MVP">
-        <MvpPanel seats={seats} roster={roster} mvpSeat={mvpSeat} onCrown={setMvp} />
+      <Section title="Reset cards">
+        <div style={styles.row}>
+          <ConfirmButton
+            label="Reset all cards"
+            confirmLabel="Click again to confirm"
+            onConfirm={fireResetCards}
+            style={{ ...styles.primaryButton, background: NEON.red, color: "#fff" }}
+          />
+          <span style={styles.hint}>
+            Zeroes per-guest counters and re-enables both card buttons in every wrapper.
+          </span>
+        </div>
       </Section>
 
-      <Section title="Host tracker">
+      <Section title="Panelist answers">
         <input
           type="text"
           value={trackerTitle}
@@ -953,6 +967,10 @@ function ProducerPanel() {
             Clear
           </button>
         </div>
+      </Section>
+
+      <Section title="MVP">
+        <MvpPanel seats={seats} roster={roster} mvpSeat={mvpSeat} onCrown={setMvp} />
       </Section>
 
       <Section title="Activity feed">

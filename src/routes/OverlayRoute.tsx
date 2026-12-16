@@ -16,13 +16,16 @@ import {
   loadCalibratedHostTile,
   loadCalibratedTiles,
   resolveLayout,
+  SEAT_ORDER,
   resolveTileSet,
   type GuestLayout,
   type SeatId,
+  type Tile,
   type TileMap,
 } from "../coords";
 import type { CardId } from "../cards";
-import { R5PlayedCard, R5SamSilenced, placeCard, placeHostCard, type CardPlacement } from "../components/R5CardFx";
+import { R5PlayedCard, R5SamCardFx, R5SamSilenced, R5SamStfuFx, SAM_CARD_FX_MS, SAM_STFU_FX_MS, placeCard, placeHostCard, type CardPlacement } from "../components/R5CardFx";
+import { LemzCardPlay, lemzPlayTotalMs } from "../components/LemzPlay";
 import { MvpCrown, useMvpCrowns } from "../components/MvpCrown";
 import { MutedTileOverlay } from "../components/MutedTileOverlay";
 
@@ -82,6 +85,22 @@ interface PlayedCardSprite {
   expiresAt: number;
 }
 
+/** WRAP IT UP or MIC DROP played on Sam (r5): its effect over his camera. */
+interface SamCardFxSprite {
+  id: string;
+  card: "wrapitup" | "micdrop";
+  tile: Tile;
+  expiresAt: number;
+}
+
+/** Lemz's card play (r5): his lizard pops up at the desk front with the card (LemzPlay.tsx). */
+interface LemzPlaySprite {
+  id: string;
+  card: CardId;
+  holdMs: number;
+  expiresAt: number;
+}
+
 // ── component ──────────────────────────────────────────────────────────
 
 /**
@@ -111,6 +130,10 @@ export function OverlayRoute() {
     "4": loadCalibratedTiles("4", "r5"),
   }));
   const [playedCards, setPlayedCards] = useState<readonly PlayedCardSprite[]>([]);
+  const [samCardFx, setSamCardFx] = useState<SamCardFxSprite | null>(null);
+  const [lemzPlay, setLemzPlay] = useState<LemzPlaySprite | null>(null);
+  // r5: the STFU slam on Sam when the vote lands (SILENCED stays on after it).
+  const [samStfuFx, setSamStfuFx] = useState<{ id: string; expiresAt: number } | null>(null);
   // MVP crown (producer panel): which guest wears it, in which layout. Drawn on
   // that guest's camera until the producer clears it.
   // A cleared or replaced crown lifts off before it goes (useMvpCrowns).
@@ -157,6 +180,9 @@ export function OverlayRoute() {
         const next = prev.filter((c) => c.expiresAt > now);
         return next.length === prev.length ? prev : next;
       });
+      setSamCardFx((prev) => (prev && prev.expiresAt <= now ? null : prev));
+      setLemzPlay((prev) => (prev && prev.expiresAt <= now ? null : prev));
+      setSamStfuFx((prev) => (prev && prev.expiresAt <= now ? null : prev));
     }, SWEEP_INTERVAL_MS);
     return () => window.clearInterval(id);
   }, []);
@@ -175,8 +201,20 @@ export function OverlayRoute() {
     switch (msg.type) {
       case "cardPlay": {
         // Classic set: the overlay ignores card plays, as before.
-        // Lemz (producer) has no camera, so his plays show no played card.
-        if (!r5 || msg.from.kind === "lemz") break;
+        if (!r5) break;
+        // WRAP IT UP / MIC DROP on Sam: the effect goes over his camera here (the underlay is beneath him).
+        if (msg.targetSeat === "host" && msg.cardId !== "stfu") {
+          // One effect on Sam at a time (their texts would overlap): the newest replaces the STFU slam.
+          setSamStfuFx(null);
+          setSamCardFx({ id: nextId(), card: msg.cardId, tile: loadCalibratedHostTile("r5"), expiresAt: Date.now() + SAM_CARD_FX_MS });
+        }
+        // Lemz (producer) has no camera: his lizard pops up at the desk front with the card. A new play replaces
+        // the one on screen.
+        if (msg.from.kind === "lemz") {
+          const holdMs = R5_CARD_HOLD_MS[msg.cardId] ?? 4_500;
+          setLemzPlay({ id: nextId(), card: msg.cardId, holdMs, expiresAt: Date.now() + lemzPlayTotalMs(holdMs) + 80 });
+          break;
+        }
         const seat: SeatId | "host" = msg.from.kind === "guest" ? msg.from.seat : "host";
         // The sender's layout is the truth (the URL's for older senders); an event naming L3 or R3 can only be
         // six-guest (safety net, never 6 -> 4).
@@ -235,6 +273,25 @@ export function OverlayRoute() {
           setSamSilenced(false);
           samSilenceTimeoutRef.current = null;
         }, SAM_STFU_MS);
+        // r5 (Lemz, 2026-12-16): no centre text; it reads like regular STFU plays, all at once when the vote
+        // lands. The STFU slam on Sam, each guest voter's STFU card beside their camera, and Lemz's lizard if he voted.
+        if (r5) {
+          setSamCardFx(null); // one effect on Sam at a time; the slam replaces a WRAP IT UP / MIC DROP still playing
+          setSamStfuFx({ id: nextId(), expiresAt: Date.now() + SAM_STFU_FX_MS });
+          const voterSeats = msg.voters.filter((v): v is SeatId => (SEAT_ORDER as readonly string[]).includes(v));
+          const six = voterSeats.some((v) => v === "L3" || v === "R3");
+          const layout: GuestLayout = six ? "6" : (msg.layout ?? urlLayout);
+          const holdMs = R5_CARD_HOLD_MS.stfu;
+          const expiresAt = Date.now() + holdMs + R5_CARD_AWAY_MS + 80;
+          const cards: PlayedCardSprite[] = voterSeats.map((seat) => ({ id: nextId(), cardId: "stfu", seat, layout, holdMs, expiresAt }));
+          setPlayedCards((prev) => [
+            ...prev.filter((c) => !voterSeats.includes(c.seat as SeatId)).slice(-Math.max(0, R5_CARD_CAP - cards.length)),
+            ...cards,
+          ]);
+          if (msg.voters.includes("lemz")) {
+            setLemzPlay({ id: nextId(), card: "stfu", holdMs, expiresAt: Date.now() + lemzPlayTotalMs(holdMs) + 80 });
+          }
+        }
         break;
     }
   }, [r5, urlLayout]);
@@ -260,6 +317,9 @@ export function OverlayRoute() {
         title="data-channel"
       />
       {samSilenced && (r5 ? <R5SamSilenced tile={samTile} /> : <MutedTileOverlay tile={samTile} variant="host" />)}
+      {r5 && samStfuFx && <R5SamStfuFx key={samStfuFx.id} tile={samTile} />}
+      {r5 && samCardFx && <R5SamCardFx key={samCardFx.id} card={samCardFx.card} tile={samCardFx.tile} />}
+      {r5 && lemzPlay && <LemzCardPlay key={lemzPlay.id} card={lemzPlay.card} holdMs={lemzPlay.holdMs} />}
       {mvpCrowns.map((c) => {
         // The crowned guest's camera, from this set's tiles (with this machine's calibration).
         const tile = (r5 ? r5Tiles[c.layout] : loadCalibratedTiles(c.layout, "classic"))[c.seat];

@@ -68,7 +68,7 @@ src/
 | `/play` | Guest/host/editor wrapper: VDO.Ninja iframe + cards + emoji + chat + buzz + mute |
 | `/underlay` | OBS browser source beneath camera layers: emoji floats, card animations, STFU overlays, mute indicators, calibration |
 | `/overlay` | OBS browser source above all sources: chat-to-screen, Sam's SILENCED wash, and (with `?set=r5`) the played card beside the player |
-| `/producer` | Dockable producer panel: roster, buzz board, reset cards, host tracker, activity feed, calibration |
+| `/producer` | Dockable producer panel: roster, mute controls, buzz board, Lemz cards (incl. the STFU-on-Sam vote), reset cards, panelist answers, MVP, activity feed, calibration |
 | `/chat` | Standalone chat UI |
 | `/editorchat` | Chat-only route for editor |
 | `/preview` | Dev-only (`npm run dev`) design preview: r5 room with the real overlay components and the MVP panel |
@@ -114,7 +114,7 @@ src/
 
 ## Cards
 
-Three cards, reset by producer between rounds. STFU (1 use), WRAP IT UP (3 uses), MIC DROP (3 uses) per topic per guest. Playing STFU locks both the STFU and WRAP IT UP buttons for 10s. Playing WRAP IT UP does not start any cooldown. MIC DROP is never affected:
+Three cards, reset by producer between rounds. STFU (1 use), WRAP IT UP (3 uses), MIC DROP (3 uses) per topic per guest. WRAP IT UP and MIC DROP can also be played on Sam; STFU on Sam is the vote. Lemz's cards from the producer panel have no limits. Playing STFU locks both the STFU and WRAP IT UP buttons for 10s. Playing WRAP IT UP does not start any cooldown. MIC DROP is never affected:
 
 | Card | ID | Color | Effect |
 |------|----|-------|--------|
@@ -150,7 +150,7 @@ Three cards, reset by producer between rounds. STFU (1 use), WRAP IT UP (3 uses)
 
 **MVP crown:** producer panel MVP section, one guest at a time, sends `mvp` (`seat` or `null` to clear). The overlay draws the pixel crown + MVP tag perched on the inner top corner of that guest's camera frame (`MvpCrown`, style `pixel-tag`). Clearing, or crowning a different guest, lets the old crown lift off rather than cutting it (`useMvpCrowns`, shared with `/preview`). Memory only on the producer (not persisted). No gold glow round the camera: gold glow means "just played a card".
 
-**Host tracker:** Producer types per-seat answers, sends via `trackerUpdate` P2P event. Host display shows 2x3 grid below buzzers. Dark cards (#0e0e16), Orbitron font, gold accent. Committed tracker persists to `localStorage` (`gamified.tracker.v1`) via `saveCommittedTracker()`. On producer mount, state initializes from `loadCommittedTracker()`. `sendTracker` and `clearTracker` both persist. `lastTrackerRef` initializes from localStorage (not null), so a producer refresh still serves the correct tracker to late joiners.
+**Host tracker ("Panelist answers" on the producer panel since 2026-12-16):** Producer types per-seat answers, sends via `trackerUpdate` P2P event. Host display shows 2x3 grid below buzzers. Dark cards (#0e0e16), Orbitron font, gold accent. Committed tracker persists to `localStorage` (`gamified.tracker.v1`) via `saveCommittedTracker()`. On producer mount, state initializes from `loadCommittedTracker()`. `sendTracker` and `clearTracker` both persist. `lastTrackerRef` initializes from localStorage (not null), so a producer refresh still serves the correct tracker to late joiners.
 
 **Effective label sync:** `PlayRoute` maintains `effectiveLabel` state + `effectiveLabelRef`, updated on `rosterUpdate`. Local chat messages, card sender identity, emoji sender identity, header display, and featured chat attribution all use `effectiveLabel` instead of the stale URL parameter `identity.label`. This ensures display names update live when the producer changes roster names mid-show.
 
@@ -170,7 +170,9 @@ Three cards, reset by producer between rounds. STFU (1 use), WRAP IT UP (3 uses)
 
 **Underlay sweep:** Prunes expired sprites every 250ms. Returns the same array reference when nothing changed to avoid unnecessary React re-renders.
 
-**Producer panel order:** Roster names > Mute controls (individual + mute-all, three-state LIVE/SELF-MUTED/MUTED display) > Buzz board > Reset cards > STFU on Sam (Lemz's vote + live tally) > MVP > Host tracker > Activity feed > Calibration.
+**Producer panel order:** Roster names > Mute controls (individual + mute-all, three-state LIVE/SELF-MUTED/MUTED display) > Buzz board > Lemz cards (MIC DROP and WRAP IT UP on any guest or Sam, no limits; Lemz's STFU-on-Sam vote + live tally) > Reset cards > Panelist answers (the host tracker) > MVP > Activity feed > Calibration.
+
+**Cards on Sam and Lemz's cards (2026-12-16):** guests can play WRAP IT UP and MIC DROP on Sam (`cardPlay.targetSeat: "host"`, normal limits; never STFU, which stays the vote). Its effect paints on `/overlay` over Sam (`R5SamCardFx`), never on the underlay (beneath his camera). Lemz plays from the producer panel with no limits; on r5 his lizard pfp pops up at the desk front with the card (`LemzPlay.tsx`). The STFU-on-Sam result on r5 has no centre text: Sam gets the STFU slam (`R5SamStfuFx`, on `/overlay`), each guest voter's STFU card appears beside their camera, plus the lizard if Lemz voted (`samStfu.layout` places them).
 
 **Design preview (dev only):** `npm run dev`, then `/preview`. Paints the r5 room (art from the local design repo over http, default `http://127.0.0.1:8781/`) with the real overlay components, with controls for played cards, the MVP crown, featured-chat width and Sam. Only routed when `import.meta.env.DEV`, so it never ships.
 
@@ -180,7 +182,7 @@ Three cards, reset by producer between rounds. STFU (1 use), WRAP IT UP (3 uses)
 
 **Debug HUD:** `?calibrate=1` shows calibration grid, `?debug=1` shows connection status chip (with the active set and layout). Both on `/underlay` only.
 
-**Round 5 set (`?set=r5`, v1.8):** one URL param switches the round 5 OBS collection to `TILES_R5` and the round 5 card styles (`src/components/R5CardFx.tsx`, pixel font `src/lib/pixelFont.ts`). Underlay: pixel lettering with a stepped 3D edge, STFU glitch slam with bars, neon stopwatch, chrome mic PNG, glows clipped to the picture above the name plate (the plate covers the bottom 14 px of every camera), SILENCED pixel tag in STFU red. Overlay: the played card beside the player's camera (`placeCard`), Sam's beside his shoulder (`placeHostCard`); no centre announcement under r5. **Both the Underlay and the Overlay in the r5 collection must carry `set=r5`**, or card plays go silent on stream (underlay suppresses the announcement, a classic overlay ignores `cardPlay`). Absent `set` = classic, unchanged. Overlay takes the layout from each event (see Layout on events), its own `?layout=` only as a fallback.
+**Round 5 set (`?set=r5`, v1.8):** one URL param switches the round 5 OBS collection to `TILES_R5` and the round 5 card styles (`src/components/R5CardFx.tsx`, pixel font `src/lib/pixelFont.ts`). Underlay: pixel lettering with a stepped 3D edge, STFU glitch slam with bars, neon stopwatch, chrome mic PNG, glows clipped to the picture above the name plate (the plate covers the bottom 14 px of every camera), SILENCED pixel tag in STFU red. Overlay: the played card beside the player's camera (`placeCard`), Sam's beside his shoulder (`placeHostCard`), Lemz's lizard at the desk front (`LemzPlay`), WRAP IT UP / MIC DROP on Sam over his camera (`R5SamCardFx`); no centre announcement under r5, including the STFU-on-Sam result. **Both the Underlay and the Overlay in the r5 collection must carry `set=r5`**, or card plays go silent on stream (underlay suppresses the announcement, a classic overlay ignores `cardPlay`). Absent `set` = classic, unchanged. Overlay takes the layout from each event (see Layout on events), its own `?layout=` only as a fallback.
 
 **Cache headers:** `/*` serves `no-cache` so SPA routes always pick up fresh deploys. `/assets/*` and `/fonts/*` are immutable (content-hashed). `/sfx/*` has 7-day TTL with `SFX_VERSION` query param as cache-buster.
 

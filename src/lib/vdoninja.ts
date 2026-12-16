@@ -261,12 +261,16 @@ export interface EmojiEvent {
 }
 
 /** A guest played a card on another guest. */
+/** Who a card is played on: a guest seat, or "host" (Sam). */
+export type CardTarget = SeatId | "host";
+
 export interface CardPlayEvent {
   type: "cardPlay";
   from: EventSender;
   cardId: CardId;
-  /** Targeted guest's seat (host can never be targeted; see spec §3.1). */
-  targetSeat: SeatId;
+  /** Targeted guest's seat, or "host" for Sam (WRAP IT UP and MIC DROP only, since 2026-12-16; STFU on Sam
+   *  stays the vote, see docs/stfu-on-sam.md). */
+  targetSeat: CardTarget;
   targetLabel: string;
   /** The sender's guest layout (its `?layout=`). The one Overlay source serves both the 4- and
    *  6-guest scenes, so it places the played card by this. Absent from older senders. */
@@ -448,6 +452,9 @@ export interface SamStfuEvent {
   voters: string[];
   /** Epoch ms when the post-result cooldown ends (host's clock). */
   cooldownEndsAt?: number;
+  /** The host's guest layout, so the overlay places the voters' STFU cards beside the right cameras
+   *  (2026-12-16). Absent from older senders. */
+  layout?: GuestLayout;
   ts: number;
 }
 
@@ -596,7 +603,8 @@ export function validatePayload(raw: unknown): EventPayload | null {
       break;
     case "cardPlay":
       if (!VALID_CARD_IDS.has(p.cardId as CardId)) return null;
-      if (!isValidSeatId(p.targetSeat)) return null;
+      // Sam can take WRAP IT UP and MIC DROP; STFU on Sam is only ever the vote.
+      if (p.targetSeat === "host" ? p.cardId === "stfu" : !isValidSeatId(p.targetSeat)) return null;
       if (!isValidSender(p.from)) return null;
       if (!isValidOptionalLayout(p.layout)) return null;
       break;
@@ -627,6 +635,7 @@ export function validatePayload(raw: unknown): EventPayload | null {
       if (p.voters.length > SEAT_ORDER.length + 1) return null;
       if (p.voters.some((v) => typeof v !== "string" || v.length > MAX_NAME_LEN)) return null;
       if (p.cooldownEndsAt !== undefined && typeof p.cooldownEndsAt !== "number") return null;
+      if (!isValidOptionalLayout(p.layout)) return null;
       break;
     case "samCooldown":
       if (typeof p.cooldownEndsAt !== "number") return null;

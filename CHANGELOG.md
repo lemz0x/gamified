@@ -4,7 +4,22 @@ All notable changes to Gamified are documented here. Versions follow the show's 
 
 ---
 
-## [Unreleased] — branch `feat/four-guest-cards-crown`, 2026-12-03 to 2026-12-09
+## [Unreleased] — branch `feat/lemz-cards`, 2026-12-16
+
+Follow-ups from the Dec 9 show (three guests, so Sam played along like a panelist).
+
+### Added
+- **Cards on Sam:** guests can play WRAP IT UP and MIC DROP on Sam, from the same target picker, using their normal limits. The effect paints over Sam on `/overlay` (`R5SamCardFx`: an elliptical flash with no ring, since he's keyed onto the set). STFU on Sam stays the 2-of-4 / 3-of-6 vote. `cardPlay.targetSeat` can now be `"host"` (never for STFU).
+- **Lemz cards:** a producer panel section with MIC DROP and WRAP IT UP for any guest or Sam, no limits, plus the STFU-on-Sam vote button. On stream (r5) Lemz's lizard pfp pops up at the desk front, left of the dial, the card lands beside him, then he slides back down (`src/components/LemzPlay.tsx`, `public/lemz/lizard.png`). He sits a little below the frame edge so the bounce never shows a gap.
+- `/preview` "Lemz plays" view with the real Lemz cards panel, the STFU-on-Sam result, lizard size/card size sliders; the Sam view shows cards on Sam. The preview defaults to the live OBS art (smoked oak bronze desk, dusk room, B15 banner).
+
+### Changed
+- **STFU-on-Sam result (r5):** no centre text across the jumbotron. It reads like regular STFU plays, all at once when the vote lands: the STFU slam on Sam (the guests' "SHUT THE !@#$ UP!!" text with a red flash that fades inside his frame, then SILENCED), each guest voter's STFU card beside their camera, and Lemz's lizard if he voted. `samStfu` carries the host's `layout` so the cards land beside the right cameras. The classic set keeps its centre announce.
+- **Producer panel order:** Roster names > Mute controls > Buzz board > Lemz cards > Reset cards > Panelist answers (renamed from Host tracker) > MVP > Activity feed > Calibration.
+
+---
+
+## [v1.9] — 2026-12-09 (PR #73)
 
 Fixes from the first four-guest r5 show, plus the MVP crown.
 

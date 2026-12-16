@@ -131,15 +131,28 @@ function CamText({ card, px }: { card: CardId; px: number }) {
 
 // ── camera effects (underlay) ───────────────────────────────────────────
 
-/** STFU on the target: shake, dark wash, red glow and flash, T13 slam. */
-export const R5StfuFx = React.memo(function R5StfuFx({ tile }: { tile: Tile }) {
-  const k = tile.w / 300;
-  const px = camTextPx("stfu", tile, 30);
+/** T13: the STFU lettering; cyan and pink copies shake for ~0.55 s as it lands, then blip once as it leaves. */
+function StfuSlamText({ px }: { px: number }) {
   const copy = (fill: string, anim: string) => (
     <div style={{ position: "absolute", inset: 0, opacity: 0, animation: anim }}>
       <PixelText opts={f7("stfu", fill, false)} px={px} />
     </div>
   );
+  return (
+    <div style={{ position: "relative" }}>
+      {copy("#22e2ff", "r5ShakeA 560ms steps(5) 400ms 1 forwards, r5GlA 240ms steps(4) 2040ms 1 forwards")}
+      {copy("#ff2e6b", "r5ShakeB 560ms steps(5) 400ms 1 forwards, r5GlB 240ms steps(4) 2040ms 1 forwards")}
+      <div style={{ position: "relative", animation: "r5JitS 500ms steps(5) 420ms 1 none, r5GJit 160ms steps(2) 2060ms 1 none" }}>
+        <CamText card="stfu" px={px} />
+      </div>
+    </div>
+  );
+}
+
+/** STFU on the target: shake, dark wash, red glow and flash, T13 slam. */
+export const R5StfuFx = React.memo(function R5StfuFx({ tile }: { tile: Tile }) {
+  const k = tile.w / 300;
+  const px = camTextPx("stfu", tile, 30);
   return (
     <CamBox tile={tile} style={{ animation: "stfuTileShake 360ms ease-in-out" }}>
       <div style={fillStyle({ background: "rgba(10,4,8,.65)", opacity: 0, animation: "stfuDim 2500ms ease-out forwards" })} />
@@ -153,14 +166,7 @@ export const R5StfuFx = React.memo(function R5StfuFx({ tile }: { tile: Tile }) {
         })}
       />
       <Slot top="50%" delayMs={0}>
-        <div style={{ position: "relative" }}>
-          {/* T13: cyan and pink copies shake for ~0.55 s as it lands, then blip once as it leaves */}
-          {copy("#22e2ff", "r5ShakeA 560ms steps(5) 400ms 1 forwards, r5GlA 240ms steps(4) 2040ms 1 forwards")}
-          {copy("#ff2e6b", "r5ShakeB 560ms steps(5) 400ms 1 forwards, r5GlB 240ms steps(4) 2040ms 1 forwards")}
-          <div style={{ position: "relative", animation: "r5JitS 500ms steps(5) 420ms 1 none, r5GJit 160ms steps(2) 2060ms 1 none" }}>
-            <CamText card="stfu" px={px} />
-          </div>
-        </div>
+        <StfuSlamText px={px} />
       </Slot>
       {/* T2's bars, one pass down the picture */}
       {[0, 1, 2, 3].map((i) => (
@@ -325,6 +331,21 @@ function SilencedTag({ k }: { k: number }) {
 }
 
 /**
+ * Sam's effect text, kept below the jumbotron: the slam starts at 3x scale, and Sam's box reaches up past the
+ * screen's bottom edge, so without this the text would briefly cross the topic graphics as it lands.
+ */
+function BelowJumbotron({ tile, children }: { tile: Tile; children: ReactNode }) {
+  return <div style={fillStyle({ clipPath: `inset(${Math.max(0, JUMBO_BOTTOM - tile.y)}px 0 0 0)` })}>{children}</div>;
+}
+
+/**
+ * Sam's flash: an ellipse that fits inside his box (closest-side), so it is fully faded at every edge and his
+ * box's outline never shows around the keyed camera.
+ */
+const samFlash = (rgb: string, peak: number, mid: number) =>
+  `radial-gradient(closest-side at 50% 50%, rgba(${rgb},${peak}) 0%, rgba(${rgb},${mid}) 55%, rgba(${rgb},0) 100%)`;
+
+/**
  * SILENCED on Sam (STFU-on-Sam vote, drawn on /overlay above his camera). Sam is keyed onto the set, not a framed
  * tile, so the wash is elliptical and fades to nothing inside his box (no edge, no ring), like the classic host
  * variant but in the STFU red family. The tag is the same pixel tag as the guests', a little larger, low in his frame.
@@ -336,6 +357,88 @@ export const R5SamSilenced = React.memo(function R5SamSilenced({ tile }: { tile:
       <div style={fillStyle({ background: "radial-gradient(ellipse 55% 60% at 50% 45%, rgba(8,4,12,.30) 0%, rgba(8,4,12,.22) 55%, rgba(8,4,12,0) 100%)" })} />
       <div style={{ position: "absolute", left: 0, right: 0, bottom: "8%", display: "flex", justifyContent: "center" }}>
         <SilencedTag k={1.25} />
+      </div>
+    </div>
+  );
+});
+
+/**
+ * WRAP IT UP or MIC DROP played on Sam (2026-12-16; drawn on /overlay above his camera). The guest effects, minus
+ * what assumes a framed tile: Sam is keyed onto the set, so the flash is an ellipse that fades to nothing inside
+ * his box (no ring, no shake), like R5SamSilenced. Stopwatch or falling chrome mic plus the F7 text, sized as for
+ * a ~400 px camera so it reads at his scale.
+ */
+export const SAM_CARD_FX_MS = 2900;
+export const R5SamCardFx = React.memo(function R5SamCardFx({ card, tile }: { card: "wrapitup" | "micdrop"; tile: Tile }) {
+  const k = 1.35;
+  const virtual: Tile = { x: 0, y: 0, w: 300 * k, h: 300 * k };
+  const wash = card === "wrapitup" ? "wrapFlash" : "micFlash";
+  const sz = Math.round(135 * k);
+  const start = -sz - 40;
+  return (
+    <div style={{ position: "absolute", left: tile.x, top: tile.y, width: tile.w, height: tile.h, overflow: "hidden", pointerEvents: "none", zIndex: 39 }}>
+      <div
+        style={fillStyle({
+          background: samFlash(RGB[card], 0.42, 0.22),
+          opacity: 0,
+          animation: `${wash} 2500ms ease-out forwards`,
+        })}
+      />
+      {card === "wrapitup" ? (
+        <div
+          style={{
+            position: "absolute", left: "50%", top: "36%", transform: "translate(-50%,-50%)", opacity: 0,
+            animation: "wrapEmojiPulse 2500ms cubic-bezier(0.2, 1.5, 0.4, 1) 100ms both",
+          }}
+        >
+          <NeonStopwatch k={k} />
+        </div>
+      ) : (
+        <div
+          style={{
+            position: "absolute", left: "50%", top: 0, transform: `translate(-50%, ${start}px)`,
+            ["--mic-start-y" as string]: `${start}px`,
+            ["--mic-end-y" as string]: `${tile.h + 30}px`,
+            filter: "drop-shadow(0 0 12px rgba(0,217,107,.85)) drop-shadow(0 4px 14px rgba(0,0,0,.7))",
+            animation: "micEmojiFall 900ms cubic-bezier(0.55, 0, 1, 0.45) 100ms both",
+          }}
+        >
+          <img src="/cards/mic_chrome.png" alt="" style={{ display: "block", height: Math.round(sz * 1.34), transform: "rotate(38deg)" }} />
+        </div>
+      )}
+      <BelowJumbotron tile={tile}>
+        <Slot top={card === "wrapitup" ? "70%" : "58%"} delayMs={card === "wrapitup" ? 200 : 300}>
+          <CamText card={card} px={camTextPx(card, virtual, card === "wrapitup" ? 18 : 30)} />
+        </Slot>
+      </BelowJumbotron>
+    </div>
+  );
+});
+
+/**
+ * STFU-on-Sam landing (2026-12-16; /overlay, above his camera, with R5SamSilenced underneath): the guest slam
+ * minus what assumes a framed tile. A red ellipse flash that fades to nothing inside his box, then the T13 text,
+ * sized like R5SamCardFx. `shake` jolts the effect itself (it cannot move his video), on trial.
+ */
+export const SAM_STFU_FX_MS = 2700;
+export const SAM_STFU_SHAKE = true;
+export const R5SamStfuFx = React.memo(function R5SamStfuFx({ tile, shake = SAM_STFU_SHAKE }: { tile: Tile; shake?: boolean }) {
+  const virtual: Tile = { x: 0, y: 0, w: 405, h: 405 };
+  return (
+    <div style={{ position: "absolute", left: tile.x, top: tile.y, width: tile.w, height: tile.h, overflow: "hidden", pointerEvents: "none", zIndex: 39 }}>
+      <div style={fillStyle(shake ? { animation: "stfuTileShake 360ms ease-in-out" } : {})}>
+        <div
+          style={fillStyle({
+            background: samFlash(RGB.stfu, 0.45, 0.24),
+            opacity: 0,
+            animation: "stfuFlash 2500ms ease-out forwards",
+          })}
+        />
+        <BelowJumbotron tile={tile}>
+          <Slot top="52%" delayMs={0}>
+            <StfuSlamText px={camTextPx("stfu", virtual, 30)} />
+          </Slot>
+        </BelowJumbotron>
       </div>
     </div>
   );
