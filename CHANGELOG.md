@@ -4,7 +4,14 @@ All notable changes to Gamified are documented here. Versions follow the show's 
 
 ---
 
-## [Unreleased] — branch `feat/lemz-cards`, 2026-12-16
+## [Unreleased] — branch `feat/lizard-santa-hat`, 2026-12-23
+
+### Added
+- **Santa hat on Lemz's lizard:** worn from 1 December to 1 January (the browser's clock), then off by itself. Same size, spot and bounce. If the hat picture fails to load, the plain lizard shows (`LemzPlay.tsx`, `public/lemz/lizard_santa.png`).
+
+---
+
+## [v1.10] — 2026-12-16 (PR #74)
 
 Follow-ups from the Dec 9 show (three guests, so Sam played along like a panelist).
 
