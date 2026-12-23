@@ -19,6 +19,17 @@ const GAP_MS = 120;
 /** The pfp, background removed (public/lemz/lizard.png, 671x600, faces left as drawn). */
 const LIZARD_SRC = "/lemz/lizard.png";
 const LIZARD_ASPECT = 671 / 600;
+/**
+ * The same picture with a Santa hat (671x730: 130 px of hat room added on top, the lizard himself unchanged), worn
+ * from 1 December to 1 January on this machine's clock, so it comes off by itself.
+ */
+const SANTA_SRC = "/lemz/lizard_santa.png";
+const SANTA_HEIGHT = 730 / 600;
+const isSantaSeason = () => {
+  const d = new Date();
+  return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() === 1);
+};
+
 export interface LemzSpot {
   /** Canvas x of the lizard's left edge. */
   x: number;
@@ -53,6 +64,7 @@ export const LemzCardPlay = React.memo(function LemzCardPlay({
     return () => { window.clearTimeout(a); window.clearTimeout(b); };
   }, [holdMs]);
 
+  const [santa, setSanta] = useState(isSantaSeason);
   const w = spot.h * LIZARD_ASPECT;
   const left = spot.x;
   // Sit him a little below the frame's bottom edge so the bounce's overshoot never shows a gap under him
@@ -85,10 +97,13 @@ export const LemzCardPlay = React.memo(function LemzCardPlay({
         }}
       >
         <img
-          src={LIZARD_SRC}
+          src={santa ? SANTA_SRC : LIZARD_SRC}
           alt=""
           draggable={false}
-          style={{ width: "100%", height: "100%", transform: "scaleX(-1)", filter: "drop-shadow(0 6px 10px rgba(0,0,0,.45))" }}
+          // No hat picture (e.g. after a rollback): the plain lizard, never a broken-image box on air.
+          onError={() => setSanta(false)}
+          // Bottom-anchored: the hat rises above the box, the lizard keeps his size and spot.
+          style={{ position: "absolute", left: 0, bottom: 0, width: "100%", height: santa ? `${SANTA_HEIGHT * 100}%` : "100%", transform: "scaleX(-1)", filter: "drop-shadow(0 6px 10px rgba(0,0,0,.45))" }}
         />
       </div>
       {cardOn && <R5PlayedCard card={card} at={cardAt} holdMs={holdMs} />}
